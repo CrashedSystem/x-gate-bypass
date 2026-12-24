@@ -69,7 +69,8 @@ node tools/build-userscript.mjs   # -> dist/x-gate-bypass.user.js
 | 기능 | 설명 |
 |---|---|
 | 자동 통과 | 게이트 감지 → 후보 링크 입력 → 제출 → 성공 확인. 실패 시 다음 후보로 재시도 |
-| 팔로우 단계 무력화 | "follow @계정 → unlock" 단계에서 새 탭/실제 팔로우 없이 페이지 핸들러만 실행 → 활성화된 unlock 클릭. `disabled`·`class="off"`·지연 활성화(1.5초 등) 처리 |
+| 팔로우 단계 무력화 | "follow @계정 → unlock" 단계에서 새 탭/실제 팔로우 없이 페이지 핸들러만 실행 → 활성화된 unlock 클릭. `disabled`·`class="off"`·`class="dim"`·지연 활성화(1.5초 등)·"follow → N초 대기 → continue" 타이머(최대 32초) 처리 |
+| 위저드 단계 자동 진행 | "게시물 링크 → 가입 페이지 열기 → UID 입력 → 팔로우 → 메인 링크" 같은 다단계 위저드에서 각 단계의 로컬 조건만 처리: 가입/확인 링크는 새 탭 없이 핸들러만 실행, UID·코드류 입력은 더미 값(9자리/8자리) 입력 후 제출, Next/Continue 클릭. 외부 사이트에 실제 가입하거나 전송하지 않음 |
 | X 원본 게시물 기억 | X 게시물 클릭 시 `x-capture.js` 가 게시물 URL을 background로 전송. `webNavigation` 으로 같은 탭 이동·새 탭(t.co 경유 포함) 승계 |
 | 수동 패널 | 원본을 모르거나 자동 통과가 안 되면 shadow DOM 패널에서 링크 입력 후 재시도 |
 | 팝업 | 현재 탭 상태, 원본 X 게시물 표시, 전체 On/Off, 원본 링크 직접 지정, 다시 실행 |
@@ -99,13 +100,13 @@ tests/fixtures/*           게이트/비게이트/모의 X 게시물 HTML 픽스
 ## 검증
 
 ```powershell
-# 1) 단위 테스트 (17개)
+# 1) 단위 테스트 (25개)
 node --test tests/core.test.js
 
-# 2) 로컬 픽스처 + 실제 사이트 E2E (20단계)
+# 2) 로컬 픽스처 + 실제 사이트 E2E (23단계)
 $env:LIVE='1'; node tests/e2e.mjs
 
-# 3) 유저스크립트 빌드 + 모바일 뷰포트 E2E (15단계, 확장 없이 GM shim으로 실행)
+# 3) 유저스크립트 빌드 + 모바일 뷰포트 E2E (17단계, 확장 없이 GM shim으로 실행)
 node tools/build-userscript.mjs
 $env:LIVE='1'; node tests/e2e-userscript.mjs
 ```
@@ -129,10 +130,13 @@ E2E는 Playwright 번들 Chromium(`%LOCALAPPDATA%\ms-playwright\chromium-*\chrom
 - (LIVE=1) `genius-remote-jobs.surge.sh` → 직접 열기/X 클릭 모두 3단계 해제(잘못된 handle이면 페이지에서 유도한 `@geniusDZN` 링크로 폴백)
 - (LIVE=1) `free-remote-jobs-right-now.deed.page` → 직접 열기/X 클릭 모두 팔로우 단계 무력화 후 `#t3` "unlocked", `#go` 노출
 - (LIVE=1) `job-sites-drop.deed.page` → 직접 열기/X 클릭 모두 팔로우 단계 무력화 후 5개 사이트 목록 노출
+- (LIVE=1) `omimi-stash.web.app/gemini-students/` → 직접 열기 10초 내외, X 클릭(다른 계정 링크) 시 `@Decentralpapi` 유도 링크로 폴백. 팔로우 타이머(8초)→continue→게시물 링크 입력→`step 3`("open the access", `https://gemini.google/students/`)까지 자동 진행
+- (LIVE=1) `freedom-from-porn.vercel.app` → 직접 열기 약 6~7초. 5단계 위저드(링크→가입 링크 로컬 처리→UID 더미 입력→팔로우 로컬 처리→Next) 후 `#go`=`https://rebootnation.org`, `Unlocked. Tap Open.` 확인. 가입(카지노) 링크·팔로우 탭은 열리지 않음
 
 ## 한계
 
 - **서버 측 검증은 우회하지 못합니다.** 서버가 실제 팔로우 여부, 게시물 실존/소유, 토큰을 확인하는 게이트는 자동화 대상이 아닙니다. 이 확장은 클라이언트 측 복사·붙여넣기/링크 형식 검사 단계만 자동화합니다.
+- **실제 가입·전송은 하지 않습니다.** 위저드 단계의 가입/확인 링크는 새 탭을 막고 페이지 자체 핸들러만 실행하며, UID·코드 입력은 길이/형식만 로컬에서 검사하는 경우에만 더미 값으로 통과합니다. 서버에 계정을 만들거나 API로 검증하는 단계는 통과하지 못하고 수동 패널로 전환됩니다.
 - **실제 X 팔로우는 하지 않습니다.** 팔로우 단계는 팔로우 링크의 기본 이동만 막고 페이지 자체 클릭 핸들러를 실행해 로컬 플래그를 충족시키는 방식입니다. 클릭 핸들러가 `window.open` 으로 직접 새 창을 열거나, 서버에서 팔로우 여부를 확인하거나, 페이지가 팔로우 클릭 후 일정 시간이 지나야만 다음 단계를 허용하는 경우(최대 약 3.4초까지 대기)는 실패할 수 있으며 이때 수동 패널로 전환됩니다.
 - **iframe 내부, 닫힌 shadow DOM** 안의 입력창은 감지하지 못합니다(최상위 문서, 열린 shadow DOM만).
 - 사이트별 직행 규칙은 페이지 로드 시점에 적용됩니다. 규칙을 추가한 뒤 이미 열려 있던 탭은 새로고침이 필요합니다.

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         X Gate Bypass
 // @namespace    x-gate-bypass
-// @version      1.0.0
+// @version      1.1.0
 // @description  X 게시물 링크를 복사해 붙여넣어야 열리는 copy-link 게이트에 링크를 자동으로 채우고, 가짜 팔로우 단계를 무력화합니다.
 // @author       local
 // @match        http://*/*
@@ -190,8 +190,9 @@
   var NEGATIVE_INPUT_RE = /\b(?:search|email|e-mail|newsletter|subscribe|comment|reply|password|username|phone|otp|code|login|signin)\b|검색|이메일|댓글|답장|비밀번호|이름|전화/i;
 
   // Submit button hints
-  var POSITIVE_BUTTON_RE = /\b(?:unlock|paste|open|continue|verify|submit|reveal|get|next|go)\b|열기|풀기|인증|확인|다음|계속/i;
-  var STRONG_BUTTON_RE = /\b(?:unlock|continue|verify|submit|reveal)\b|열기|풀기|인증|다음/i;
+  var POSITIVE_BUTTON_RE = /\b(?:unlock|paste|open|continue|verify|submit|reveal|get|next|go|check)\b|열기|풀기|인증|확인|다음|계속/i;
+  var STRONG_BUTTON_RE = /\b(?:unlock|continue|next|verify|submit|reveal)\b|열기|풀기|인증|다음/i;
+  var ADVANCE_BUTTON_RE = /^\s*(?:next|continue|proceed)\b|^\s*(?:다음|계속)/i;
   var NEGATIVE_BUTTON_RE = /\b(?:follow|log\s?in|sign\s?in|sign\s?up|register|share|repost|like|tweet|post|cancel|close|copy)\b|팔로우|로그인|가입|공유|복사/i;
 
   function scoreText(snapshot) {
@@ -224,7 +225,8 @@
 
       var score = xSpecific ? 4 : 2;
       var reason = xSpecific ? 'x-post-hint' : 'link-hint';
-      if (String(inp.type || '').toLowerCase() === 'url' || String(inp.inputMode || '').toLowerCase() === 'url') score += 1;
+      if (String(inp.type || '').toLowerCase() === 'url') score += 1;
+      if (String(inp.inputMode || '').toLowerCase() === 'url') score += 1;
       if (inp.label && (X_SPECIFIC_INPUT_RE.test(inp.label) || GENERIC_INPUT_RE.test(inp.label))) score += 1;
       out.push({
         index: inp.index != null ? inp.index : i,
@@ -247,11 +249,21 @@
     var buttons = Array.isArray(snapshot.buttons) ? snapshot.buttons : [];
     var related = input && Array.isArray(input.relatedButtons) && input.relatedButtons.length ? input.relatedButtons : null;
     var pool = [];
+    var poolIdx = {};
+    function addToPool(b, idx) {
+      if (poolIdx[idx]) return;
+      poolIdx[idx] = 1;
+      pool.push(b);
+    }
     for (var i = 0; i < buttons.length; i++) {
       var b = buttons[i] || {};
       var idx = b.index != null ? b.index : i;
-      if (related && related.indexOf(idx) === -1) continue;
-      pool.push(b);
+      if (related && related.indexOf(idx) === -1) {
+        // Wizard-style gates put the real "Next" control outside the input's form/container.
+        var t = [b.text, b.ariaLabel].filter(Boolean).join(' ');
+        if (b.visible === false || !ADVANCE_BUTTON_RE.test(t)) continue;
+      }
+      addToPool(b, idx);
     }
     var best = null;
     for (var j = 0; j < pool.length; j++) {
@@ -283,11 +295,14 @@
     www: 1, mobile: 1, m: 1, status: 1, account: 1, privacy: 1, tos: 1, help: 1, about: 1
   };
 
+  // Real X status IDs are 19-digit numbers; some gates require 5+ digits, so never use "1".
+  var PLACEHOLDER_STATUS_ID = '1000000000000000000';
+
   /*
    * Derives X post-link candidates straight from the gate page itself.
-   * Static gates check the pasted link on the client, so the "right answer" is visible on the page:
-   * the mentioned @handle (e.g. "@tifeoxweb" -> x.com/tifeoxweb/status/1), or any X link at all.
-   * The plain x.com/i/status/1 link comes last as a generic fallback for gates that accept any X URL.
+   * Static gates check the pasted link on the client, so the "right answer" is visible somewhere on the page:
+   * the mentioned @handle (text, hidden input placeholder, button aria-label), or any X link at all.
+   * The plain x.com/i/status/<id> link comes last as a generic fallback for gates that accept any X URL.
    */
   function deriveCandidateUrls(snapshot) {
     snapshot = snapshot || {};
@@ -295,6 +310,10 @@
     var inputs = Array.isArray(snapshot.inputs) ? snapshot.inputs : [];
     for (var i = 0; i < inputs.length; i++) {
       parts.push(inputs[i].placeholder || '', inputs[i].ariaLabel || '', inputs[i].label || '');
+    }
+    var buttons = Array.isArray(snapshot.buttons) ? snapshot.buttons : [];
+    for (var b = 0; b < buttons.length && b < 60; b++) {
+      parts.push(buttons[b].text || '', buttons[b].ariaLabel || '', buttons[b].href || '');
     }
     var blob = parts.join('\n');
     var handles = [];
@@ -310,24 +329,36 @@
     while ((m = urlRe.exec(blob))) add(m[1]);
 
     var out = [];
-    for (var j = 0; j < handles.length; j++) out.push('https://x.com/' + handles[j] + '/status/1');
-    out.push('https://x.com/i/status/1');
+    for (var j = 0; j < handles.length; j++) out.push('https://x.com/' + handles[j] + '/status/' + PLACEHOLDER_STATUS_ID);
+    out.push('https://x.com/i/status/' + PLACEHOLDER_STATUS_ID);
     return out;
   }
 
-  var UNLOCKED_CUE_RE = /\bunlocked\b|잠금\s*해제|잠금이\s*풀/i;
+  var UNLOCKED_CUE_RE = /\bunlocked\b|\bure in\b|잠금\s*해제|잠금이\s*풀/i;
   var FOLLOW_TEXT_RE = /\bfollow\b|팔로우/i;
   var FOLLOW_INTENT_RE = /intent\/follow|[?&]screen_name=|[?&]follow=1/i;
   var UNLOCK_STRONG_RE = /\b(?:unlock|i followed|followed)\b|풀기|인증/i;
-  var UNLOCK_WEAK_RE = /\b(?:continue|next|reveal|open)\b|열기|다음|계속/i;
+  var UNLOCK_WEAK_RE = /\b(?:continue|next|reveal|open|check)\b|열기|다음|계속/i;
+  // Weak advance controls ("next: paste a post link", "continue") are fine even if they mention "post";
+  // only navigation/account/copy controls are rejected.
+  var WEAK_UNLOCK_NEGATIVE_RE = /\b(?:back|previous|cancel|close|copy|share|login|sign\s?in|sign\s?up|register|follow|repost|like)\b|이전|뒤로|취소|닫기|복사|팔로우/i;
+  // Timer / continue wording used by "tap follow, wait N seconds, then hit continue" gates.
+  var TIMER_CUE_RE = /\bwaiting\b|\bhit continue\b|\bure good\b|\bfollow to unlock\b|\bcontinue\b/i;
+  // Any cue that the page is a multi-step gate even while its X-post input sits in a hidden step.
+  var STEP_CUE_RE = /\b(?:waiting|continue|hit continue|ure good|check(?:\s+link)?|paste|copy|follow to unlock|unlock)\b|계속|다음|붙여\s*넣|확인/i;
+  // Step counters used by multi-step wizard gates (e.g. "2 / 5", "1 of 5 steps done", "Step 2 of 3").
+  var WIZARD_CUE_RE = /\b\d+\s*\/\s*\d+\b|\b\d+\s+of\s+\d+\b|\bstep\s+\d+\s+of\s+\d+\b|\b\d+\s*단계\b/i;
 
   /*
-   * Second or third step of engagement-bait gates: "follow @someone on X, come back, then unlock".
-   * Static pages cannot verify a follow; they only wait for their own follow button to set a local flag.
+   * Follow / continue steps of engagement-bait gates:
+   *  - "follow @someone on X, come back, then unlock" (static pages cannot verify the follow)
+   *  - "tap follow, wait N seconds, then hit continue" (omimi-style drop pages)
+   *  - the already-waiting / already-followed state where only a "continue" / "check link" control is enabled
    */
-  function findFollowStep(snapshot) {
+  function findFollowStep(snapshot, hasHiddenXInput) {
     var buttons = Array.isArray(snapshot.buttons) ? snapshot.buttons : [];
     var follow = null;
+    var followScore = -Infinity;
     var unlock = null;
     var unlockScore = -Infinity;
     for (var i = 0; i < buttons.length; i++) {
@@ -337,33 +368,71 @@
       var href = String(b.href || '');
       var isFollow = FOLLOW_TEXT_RE.test(text) && (/@/.test(text) || /\bon\s+(?:x|twitter)\b/i.test(text) || FOLLOW_INTENT_RE.test(href) || /x\.com|twitter\.com/i.test(href));
       if (isFollow) {
-        if (!follow) follow = b;
+        // Prefer a real anchor pointing at the follow intent over a JS button that calls window.open().
+        var fscore = 0;
+        if (FOLLOW_INTENT_RE.test(href)) fscore += 2;
+        if (String(b.tag || '') === 'a') fscore += 1;
+        if (fscore > followScore) { followScore = fscore; follow = b; }
         continue;
       }
       // Prefer an explicit "unlock" control over leftover "continue/next" buttons from finished steps.
       var score = 0;
       if (UNLOCK_STRONG_RE.test(text)) score += 4;
-      else if (UNLOCK_WEAK_RE.test(text) && !NEGATIVE_BUTTON_RE.test(text)) score += 1;
+      else if (UNLOCK_WEAK_RE.test(text) && !WEAK_UNLOCK_NEGATIVE_RE.test(text)) score += 1;
       if (score <= 0) continue;
       if (b.disabled) score -= 2;
       if (score > unlockScore) { unlockScore = score; unlock = b; }
     }
-    if (!follow || !unlock || unlockScore <= 0) return null;
+    if (unlock && unlockScore <= 0) unlock = null;
+    if (!follow && !unlock) return null;
+
     var body = String(snapshot.text || '');
-    if (!FOLLOW_TEXT_RE.test(body)) return null;
-    if (!(UNLOCK_WORD_RE.test(body) || /\bunlock\b|\bcome back\b|\bturns on\b/i.test(body))) return null;
+    var timerCue = TIMER_CUE_RE.test(body);
+    var followBlob = follow ? [follow.text, follow.ariaLabel, follow.href].filter(Boolean).join(' ') : '';
+    var strongFollow = !!follow && (/@/.test(followBlob) || FOLLOW_INTENT_RE.test(followBlob) || /(?:x|twitter)\.com/i.test(followBlob));
+
+    if (follow) {
+      if (!unlock) {
+        // Follow-only step: allowed when a timer/continue wording exists, or this is a multi-step gate
+        // with its X-post input sitting in a hidden step and a strong follow control.
+        if (!timerCue && !(hasHiddenXInput && (strongFollow || UNLOCK_WORD_RE.test(body) || STEP_CUE_RE.test(body)))) return null;
+      } else if (!hasHiddenXInput && !(strongFollow && UNLOCK_WORD_RE.test(body))) {
+        // Without a hidden X-post input, require a follow control naming an account and gate wording.
+        return null;
+      }
+    } else {
+      // No follow control left: only the waiting / follow-finished "continue" state of a timer gate.
+      if (!timerCue) return null;
+      if (!FOLLOW_TEXT_RE.test(body) && !STEP_CUE_RE.test(body)) return null;
+    }
+
     return {
-      follow: {
+      follow: follow ? {
         index: follow.index != null ? follow.index : buttons.indexOf(follow),
         text: follow.text || '',
         disabled: !!follow.disabled
-      },
-      unlock: {
+      } : null,
+      unlock: unlock ? {
         index: unlock.index != null ? unlock.index : buttons.indexOf(unlock),
         text: unlock.text || '',
         disabled: !!unlock.disabled
-      }
+      } : null
     };
+  }
+
+  // Wizard navigation has both an advance control (Next/Continue) and a Back control visible at the same time.
+  function hasWizardButtons(snapshot) {
+    var buttons = Array.isArray(snapshot.buttons) ? snapshot.buttons : [];
+    var adv = false;
+    var back = false;
+    for (var i = 0; i < buttons.length; i++) {
+      var b = buttons[i] || {};
+      if (b.visible === false) continue;
+      var text = [b.text, b.ariaLabel].filter(Boolean).join(' ');
+      if (/^(?:next|continue|proceed)\b|^(?:다음|계속)/i.test(text)) adv = true;
+      else if (/\b(?:back|previous)\b|이전|뒤로/i.test(text)) back = true;
+    }
+    return adv && back;
   }
 
   function detectGate(snapshot) {
@@ -378,9 +447,10 @@
     var step = 'none';
     var reasons = text.reasons.slice();
     var submit = null;
+    var followStep = null;
 
+    // 1) Visible link input.
     if (bestInput && bestInput.visible) {
-      // Visible link input: needs at least a weak text cue, or an unmistakable X-post input on its own.
       reasons.push('input:' + bestInput.reason);
       if (bestInput.score >= 4 && text.score >= 1) isGate = true;
       else if (bestInput.score >= 3 && text.score >= 2) isGate = true;
@@ -388,22 +458,34 @@
       if (isGate) step = 'link';
     }
 
-    if (!isGate && bestInput && !bestInput.visible && !unlockedCue) {
-      // Hidden input in an earlier step of a multi-step gate: require a solid textual cue on screen.
-      if (bestInput.score >= 4 && text.score >= 2) {
-        isGate = true;
-        step = 'link';
-        reasons.push('input:' + bestInput.reason);
-      }
-    }
-
-    var followStep = null;
     if (!isGate && !unlockedCue) {
-      followStep = findFollowStep(snapshot);
+      var hiddenXInput = !!(bestInput && !bestInput.visible && bestInput.xSpecific && bestInput.score >= 4);
+      followStep = findFollowStep(snapshot, hiddenXInput);
       if (followStep) {
         isGate = true;
         step = 'follow';
         reasons.push('follow-step');
+        if (bestInput) reasons.push('input:' + bestInput.reason);
+      } else if (hiddenXInput) {
+        var wizardCue = WIZARD_CUE_RE.test(body) && hasWizardButtons(snapshot);
+        if (wizardCue) {
+          // Multi-step wizard (register / UID / follow / next...) whose X-post input stays in a hidden step.
+          isGate = true;
+          step = 'wizard';
+          reasons.push('wizard-cue');
+          reasons.push('input:' + bestInput.reason);
+        } else if (text.score >= 2) {
+          // Hidden input in an earlier step of a multi-step gate with solid textual cues.
+          isGate = true;
+          step = 'link';
+          reasons.push('input:' + bestInput.reason);
+        } else if (STEP_CUE_RE.test(body)) {
+          // e.g. "waiting..." while the follow timer runs, or "ure good. hit continue.".
+          isGate = true;
+          step = 'follow';
+          reasons.push('step-cue');
+          reasons.push('input:' + bestInput.reason);
+        }
       }
     }
 
@@ -550,6 +632,8 @@
     attempts: 0,
     maxAttempts: 2,
     followTries: 0,
+    wizardDummy: 0,
+    wizardTries: 0,
     panelOpen: false,
     panelMode: '',
     observer: null,
@@ -577,7 +661,7 @@
     if (el.disabled) return true;
     if (el.getAttribute('aria-disabled') === 'true') return true;
     const cls = typeof el.className === 'string' ? el.className : '';
-    if (/\b(?:off|disabled|is-disabled)\b/i.test(cls)) return true;
+    if (/\b(?:off|disabled|is-disabled|dim)\b/i.test(cls)) return true;
     try { if (getComputedStyle(el).pointerEvents === 'none') return true; } catch (e) { /* ignore */ }
     return false;
   }
@@ -734,6 +818,14 @@
     }
   }
 
+  function pressEnter(inputEl) {
+    for (const type of ['keydown', 'keypress', 'keyup']) {
+      inputEl.dispatchEvent(new KeyboardEvent(type, {
+        key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true
+      }));
+    }
+  }
+
   function clickSubmit(inputEl, submitEl) {
     if (submitEl) {
       try { submitEl.click(); return; } catch (e) { /* fall through */ }
@@ -744,11 +836,7 @@
       } catch (e) { /* fall through */ }
       try { inputEl.form.submit(); return; } catch (e) { /* fall through */ }
     }
-    for (const type of ['keydown', 'keypress', 'keyup']) {
-      inputEl.dispatchEvent(new KeyboardEvent(type, {
-        key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true
-      }));
-    }
+    pressEnter(inputEl);
   }
 
   function isGateStillActive() {
@@ -819,7 +907,18 @@
     fillInput(inputEl, url);
     await sleep(40);
 
-    clickSubmit(inputEl, submitEl);
+    // Confident submit button -> click it. Ambiguous controls (e.g. only a clipboard "paste" helper next to the
+    // input, while the real action is an Enter handler) -> press Enter first, then click.
+    const submitScore = gate.submit ? gate.submit.score : 0;
+    if (submitEl && submitScore >= 2) {
+      clickSubmit(inputEl, submitEl);
+    } else {
+      pressEnter(inputEl);
+      await sleep(130);
+      if (!leaving && location.href === beforeUrl && isGateStillActive() && (submitEl || inputEl.form)) {
+        clickSubmit(inputEl, submitEl);
+      }
+    }
     await sleep(160);
 
     if (!leaving && location.href === beforeUrl && isGateStillActive()) {
@@ -837,19 +936,21 @@
   }
 
   async function tryFollowUnlock(snap, gate) {
-    if (!gate.follow) return false;
     const unlockEl0 = gate.unlock ? snap.els.buttons[gate.unlock.index] : null;
     if (unlockEl0 && !isControlDisabled(unlockEl0)) {
       try { unlockEl0.click(); } catch (e) { /* ignore */ }
       await sleep(550);
       return true;
     }
+    if (!gate.follow) return false;
 
     const followEl = snap.els.buttons[gate.follow.index];
     if (!followEl || isControlDisabled(followEl)) return false;
+    const start = Date.now();
+    let deadline = start + 3400;
+    let extended = false;
     clickWithoutNavigation(followEl);
 
-    const deadline = Date.now() + 3400;
     while (Date.now() < deadline) {
       await sleep(180);
       if (leaving) return true;
@@ -865,8 +966,130 @@
           return true;
         }
       }
+      if (!extended) {
+        // "waiting..." progress state of tap-follow-then-wait gates (default 8 s, owners can set up to 30 s).
+        const btnBlob = (s.buttons || []).map((b) => `${b.text || ''} ${b.ariaLabel || ''}`).join('\n');
+        if (/\bwaiting\b/i.test(`${s.text || ''}\n${btnBlob}`)) {
+          extended = true;
+          deadline = start + 32000;
+        }
+      }
     }
     return false;
+  }
+
+  // --- generic wizard step walker (register -> UID -> follow -> next...) ------------------------
+
+  function visibleTextSample() {
+    return ((document.body && document.body.innerText) || '').slice(0, 3000);
+  }
+
+  function findVisibleNonXInput(snap) {
+    const inputs = snap.inputs || [];
+    for (let i = 0; i < inputs.length; i++) {
+      const inp = inputs[i];
+      if (!inp.visible) continue;
+      const blob = [inp.placeholder, inp.ariaLabel, inp.name, inp.id, inp.title].join(' ');
+      if (/x\.com|twitter\.com|status\//i.test(blob)) continue;
+      return { desc: inp, el: snap.els.inputs[inp.index] };
+    }
+    return null;
+  }
+
+  function findAdvanceControl(snap) {
+    const buttons = snap.buttons || [];
+    let best = null;
+    let bestScore = -1;
+    for (let i = 0; i < buttons.length; i++) {
+      const b = buttons[i];
+      if (!b.visible) continue;
+      const text = [b.text, b.ariaLabel].filter(Boolean).join(' ');
+      let s = 0;
+      if (/^(?:next|continue|proceed)\b|^(?:다음|계속)/i.test(text)) s = 3;
+      else if (/\b(?:unlock|open|check|reveal)\b|열기|풀기|확인/i.test(text)) s = 2;
+      if (/\b(?:back|previous|close|cancel|copy|paste|follow)\b|이전|뒤로|닫기|취소|복사|붙여|팔로우/i.test(text)) s = 0;
+      if (s <= 0) continue;
+      if (s > bestScore) { bestScore = s; best = { desc: b, el: snap.els.buttons[b.index] }; }
+    }
+    return best;
+  }
+
+  /*
+   * Advances wizard-style gates that keep adding local-only steps (open a registration page, type any UID,
+   * follow, ...). It only performs actions the page itself verifies locally; it never submits anything to a server.
+   */
+  async function tryWizardStep(snap) {
+    const beforeText = visibleTextSample();
+    const beforeUrl = location.href;
+    const dummyValues = ['123456789', '12345678'];
+    let acted = false;
+
+    const inp = findVisibleNonXInput(snap);
+    if (inp) {
+      const blob = [inp.desc.placeholder, inp.desc.ariaLabel, inp.desc.name, inp.desc.id].join(' ');
+      const dummy = /email|e-mail|메일/i.test(blob) || inp.desc.type === 'email'
+        ? 'test@example.com'
+        : dummyValues[state.wizardDummy % 2];
+      state.wizardDummy += 1;
+      try { inp.el.scrollIntoView({ block: 'center' }); } catch (e) { /* ignore */ }
+      try { inp.el.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
+      fillInput(inp.el, dummy);
+      await sleep(90);
+      const buttons = snap.buttons || [];
+      let sub = null;
+      let subScore = 0;
+      for (const b of buttons) {
+        if (!b.visible || b.disabled) continue;
+        const text = [b.text, b.ariaLabel].filter(Boolean).join(' ');
+        let s = 0;
+        if (/\b(?:submit|confirm|verify|save|apply|check)\b|제출|인증|확인/i.test(text)) s = 2;
+        else if (/\bcontinue\b|계속/i.test(text)) s = 1;
+        if (/\b(?:next|back|previous|cancel|close|open|register|follow)\b|다음|이전|뒤로|취소|닫기|열기|가입|팔로우/i.test(text)) s = 0;
+        if (s > subScore) { subScore = s; sub = b; }
+      }
+      if (sub) {
+        try { snap.els.buttons[sub.index].click(); } catch (e) { /* ignore */ }
+        await sleep(200);
+      }
+      acted = true;
+    } else {
+      const buttons = snap.buttons || [];
+      for (const b of buttons) {
+        if (!b.visible) continue;
+        const text = [b.text, b.ariaLabel].filter(Boolean).join(' ');
+        if (!/\b(?:register|sign\s?up|create|verify|join|connect|activate|start|confirm)\b|가입|인증|확인|시작/i.test(text)) continue;
+        if (/\b(?:back|next|continue|claim|unlock|follow|copy|paste)\b|다음|이전|뒤로|팔로우|복사|붙여/i.test(text)) continue;
+        const el = snap.els.buttons[b.index];
+        if (!el || isControlDisabled(el)) continue;
+        clickWithoutNavigation(el);
+        await sleep(220);
+        acted = true;
+        break;
+      }
+    }
+
+    if (leaving || location.href !== beforeUrl) return true;
+
+    const s2 = collectSnapshot();
+    const adv = findAdvanceControl(s2);
+    if (adv && adv.el) {
+      if (acted) {
+        // Even a visually "dim" Next button may work now that the local condition is satisfied.
+        try { adv.el.click(); } catch (e) { /* ignore */ }
+        await sleep(450);
+        return true;
+      }
+      // No local action on this step: the advance control itself may be the final unlock (e.g. "Main link" step).
+      const beforeAdvText = visibleTextSample();
+      clickWithoutNavigation(adv.el);
+      await sleep(600);
+      if (leaving || location.href !== beforeUrl) return true;
+      if (!XG.detectGate(collectSnapshot()).isGate) return true;
+      return visibleTextSample() !== beforeAdvText;
+    }
+
+    const afterText = visibleTextSample();
+    return acted && afterText !== beforeText;
   }
 
   async function scan() {
@@ -893,6 +1116,15 @@
         gate = XG.detectGate(snap);
         state.lastGate = gate.isGate;
         if (!gate.isGate) { markUnlocked(); return; }
+
+        if (gate.step === 'wizard') {
+          const moved = await tryWizardStep(snap);
+          if (moved) { state.wizardTries = 0; await sleep(250); continue; }
+          state.wizardTries += 1;
+          if (state.wizardTries >= 3) break;
+          await sleep(300);
+          continue;
+        }
 
         if (gate.step === 'follow') {
           state.followTries += 1;
@@ -1092,6 +1324,8 @@
     state.candidateIndex = 0;
     state.attempts = 0;
     state.followTries = 0;
+    state.wizardTries = 0;
+    state.wizardDummy = 0;
     closePanel();
     startObserver();
     await scan();
@@ -1254,6 +1488,8 @@
         state.candidateIndex = 0;
         state.attempts = 0;
         state.followTries = 0;
+        state.wizardTries = 0;
+        state.wizardDummy = 0;
         if (!state.started) start();
         else { startObserver(); scheduleScan(0); }
       }
@@ -1316,6 +1552,8 @@
       state.candidateIndex = 0;
       state.attempts = 0;
       state.followTries = 0;
+      state.wizardTries = 0;
+      state.wizardDummy = 0;
       if (!state.started) start();
       else { startObserver(); scheduleScan(0); }
     }

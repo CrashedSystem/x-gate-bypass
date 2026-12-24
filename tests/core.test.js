@@ -1,4 +1,4 @@
-'use strict';
+﻿'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const rules = require('../src/core/rules.js');
@@ -90,12 +90,11 @@ const willowStep1 = {
   inputs: [{
     index: 0, type: 'url', id: 'link', name: '', title: '',
     placeholder: 'https://x.com/tifeoxweb/status/...', ariaLabel: '',
-    inputMode: 'url', label: 'post link', visible: false, relatedButtons: [2]
+    inputMode: 'url', label: 'post link', visible: false, relatedButtons: [1]
   }],
   buttons: [
-    { index: 0, text: 'follow @tifeoxweb', type: '', ariaLabel: '', visible: true, disabled: false },
-    { index: 1, text: 'next: paste a post link', type: 'button', ariaLabel: '', visible: true, disabled: true },
-    { index: 2, text: 'unlock the link', type: 'button', ariaLabel: '', visible: false, disabled: false }
+    { index: 0, text: 'next: paste a post link', type: 'button', ariaLabel: '', visible: true, disabled: true },
+    { index: 1, text: 'unlock the link', type: 'button', ariaLabel: '', visible: false, disabled: false }
   ]
 };
 
@@ -125,9 +124,10 @@ test('detector: whatshouldipost-style single-step gate', () => {
 test('detector: multi-step gate with hidden input and hidden unlock button', () => {
   const g = detectGate(willowStep1);
   assert.equal(g.isGate, true, JSON.stringify(g));
+  assert.equal(g.step, 'link');
   assert.equal(g.input.index, 0);
   assert.equal(g.input.visible, false);
-  assert.equal(g.submit.index, 2);
+  assert.equal(g.submit.index, 1);
   assert.equal(g.submit.text, 'unlock the link');
 });
 
@@ -283,15 +283,15 @@ test('detector: Korean copy-link gate', () => {
 
 test('deriveCandidateUrls: handle mentioned on the page first, generic X link last', () => {
   assert.deepEqual(deriveCandidateUrls(willowStep1), [
-    'https://x.com/tifeoxweb/status/1',
-    'https://x.com/i/status/1'
+    'https://x.com/tifeoxweb/status/1000000000000000000',
+    'https://x.com/i/status/1000000000000000000'
   ]);
   // System handles (i, x, twitter, ...) are ignored; a page with no handle gets only the generic fallback.
-  assert.deepEqual(deriveCandidateUrls(whatShouldIPost), ['https://x.com/i/status/1']);
+  assert.deepEqual(deriveCandidateUrls(whatShouldIPost), ['https://x.com/i/status/1000000000000000000']);
   assert.deepEqual(deriveCandidateUrls({
     title: 'Unlock', text: 'Follow @i and @x then paste a post link.',
     inputs: [], buttons: []
-  }), ['https://x.com/i/status/1']);
+  }), ['https://x.com/i/status/1000000000000000000']);
 });
 
 test('detector: prefers the submit-like button and ignores follow / copy buttons', () => {
@@ -307,4 +307,186 @@ test('detector: prefers the submit-like button and ignores follow / copy buttons
   });
   assert.equal(g.isGate, true, JSON.stringify(g));
   assert.equal(g.submit.index, 2);
+});
+
+// --- omimi-stash style drop page (follow -> wait -> continue -> post link -> unlocked) ---
+
+const omimiInput = {
+  index: 0, tag: 'input', type: 'url', id: 'postLink', name: '', title: '',
+  placeholder: 'https://x.com/Decentralpapi/status/\u2026', ariaLabel: 'post link',
+  inputMode: 'url', label: '', value: '', visible: false, relatedButtons: []
+};
+
+const omimiInitial = {
+  url: 'https://omimi-stash.web.app/gemini-students/',
+  title: 'OMIMI',
+  text: 'OMIMI\nfollow to unlock the direct link\nOMIMI\nFollow +',
+  inputs: [omimiInput],
+  buttons: [
+    { index: 0, tag: 'button', text: 'follow @Decentralpapi', ariaLabel: 'follow @Decentralpapi', type: 'button', href: '', visible: true, disabled: false },
+    { index: 1, tag: 'a', text: 'Follow +', ariaLabel: '', type: '', href: 'https://x.com/intent/follow?screen_name=Decentralpapi', visible: true, disabled: false }
+  ]
+};
+
+test('omimi-style gate: initial follow step prefers the real intent anchor over the JS follow button', () => {
+  const g = detectGate(omimiInitial);
+  assert.equal(g.isGate, true, JSON.stringify(g));
+  assert.equal(g.step, 'follow');
+  assert.equal(g.follow.index, 1);
+  assert.equal(g.unlock, null);
+  const urls = deriveCandidateUrls(omimiInitial);
+  assert.equal(urls[0], 'https://x.com/Decentralpapi/status/1000000000000000000');
+});
+
+test('omimi-style gate: waiting state stays a gate and points back at the follow step', () => {
+  const g = detectGate({
+    url: omimiInitial.url, title: 'OMIMI',
+    text: 'OMIMI\nfollow to unlock the direct link\nOMIMI\nwaiting',
+    inputs: [omimiInput],
+    buttons: [
+      { index: 0, tag: 'button', text: 'waiting for ur follow, reopen follow page', ariaLabel: 'waiting for ur follow, reopen follow page', type: 'button', href: '', visible: true, disabled: false },
+      { index: 1, tag: 'a', text: 'waiting', ariaLabel: '', type: '', href: 'https://x.com/intent/follow?screen_name=Decentralpapi', visible: true, disabled: false }
+    ]
+  });
+  assert.equal(g.isGate, true, JSON.stringify(g));
+  assert.equal(g.step, 'follow');
+  assert.equal(g.follow, null);
+  assert.equal(g.unlock, null);
+});
+
+test('omimi-style gate: follow-finished state exposes the continue control', () => {
+  const g = detectGate({
+    url: omimiInitial.url, title: 'OMIMI',
+    text: 'OMIMI\nure good. hit continue.\nOMIMI\ncontinue',
+    inputs: [omimiInput],
+    buttons: [
+      { index: 0, tag: 'button', text: 'following @Decentralpapi, continue', ariaLabel: 'following @Decentralpapi, continue', type: 'button', href: '', visible: true, disabled: false },
+      { index: 1, tag: 'a', text: 'continue', ariaLabel: '', type: '', href: '#', visible: true, disabled: false }
+    ]
+  });
+  assert.equal(g.isGate, true, JSON.stringify(g));
+  assert.equal(g.step, 'follow');
+  assert.equal(g.follow, null);
+  assert.equal(g.unlock.index, 0);
+});
+
+test('omimi-style gate: step 2 link input is a visible link gate with only an ambiguous submit (Enter-first)', () => {
+  const g = detectGate({
+    url: omimiInitial.url, title: 'OMIMI',
+    text: 'OMIMI\nlike a post. like any @Decentralpapi post, paste its link here.\nopen profile\npaste',
+    inputs: [Object.assign({}, omimiInput, { visible: true, relatedButtons: [0] })],
+    buttons: [
+      { index: 0, tag: 'button', text: 'paste', ariaLabel: '', type: 'button', href: '', visible: true, disabled: false },
+      { index: 1, tag: 'button', text: 'following @Decentralpapi, open profile', ariaLabel: 'following @Decentralpapi, open profile', type: 'button', href: '', visible: true, disabled: false }
+    ]
+  });
+  assert.equal(g.isGate, true, JSON.stringify(g));
+  assert.equal(g.step, 'link');
+  assert.equal(g.input.visible, true);
+  assert.ok(!g.submit || g.submit.score < 2, JSON.stringify(g.submit));
+});
+
+test('omimi-style gate: unlocked state ("boom. ure in.") is no longer a gate', () => {
+  const g = detectGate({
+    url: omimiInitial.url, title: 'OMIMI',
+    text: 'OMIMI\nboom. ure in. ur access is on gemini.google.com.\nopen the access',
+    inputs: [omimiInput],
+    buttons: [
+      { index: 0, tag: 'a', text: 'open the access', ariaLabel: '', type: '', href: 'https://gemini.google/students/', visible: true, disabled: false }
+    ]
+  });
+  assert.equal(g.isGate, false, JSON.stringify(g));
+});
+
+// --- freedom-from-porn style 5-step wizard gate ---
+
+const freedomInputs = [
+  { index: 0, tag: 'input', type: 'url', id: 'url', placeholder: 'https://x.com/Extin_69/status/\u2026', ariaLabel: 'X post link', inputMode: '', label: '', visible: false, relatedButtons: [] },
+  { index: 1, tag: 'input', type: 'text', id: 'uid', placeholder: 'Paste your UID', ariaLabel: 'UID', inputMode: '', label: '', visible: false, relatedButtons: [] }
+];
+
+test('wizard gate step 0: link input picks the global Next button over the clipboard Paste helper', () => {
+  const g = detectGate({
+    url: 'https://freedom-from-porn.vercel.app/', title: 'Reboot Nation Unlock | @Extin_69',
+    text: 'Open the drop.\nPaste a post link, register, submit UID, follow, then unlock.\n1 / 5\nPaste a post link\nCopy the link of a post on X.\nNext \u2192\n\u2190 Back\n0 of 5 steps done',
+    inputs: [Object.assign({}, freedomInputs[0], { visible: true, relatedButtons: [0] })],
+    buttons: [
+      { index: 0, tag: 'button', text: 'Paste', ariaLabel: '', type: 'button', id: 'paste', href: '', visible: true, disabled: false },
+      { index: 1, tag: 'button', text: '\u2190 Back', ariaLabel: '', type: 'button', id: 'back', href: '', visible: true, disabled: true },
+      { index: 2, tag: 'button', text: 'Next \u2192', ariaLabel: '', type: 'button', id: 'next', href: '', visible: true, disabled: false }
+    ]
+  });
+  assert.equal(g.isGate, true, JSON.stringify(g));
+  assert.equal(g.step, 'link');
+  assert.equal(g.submit.index, 2);
+  assert.ok(g.submit.score >= 2, JSON.stringify(g.submit));
+});
+
+test('wizard gate steps 1/2/4 are detected as wizard steps even at mobile width', () => {
+  const step1 = detectGate({
+    url: 'https://freedom-from-porn.vercel.app/', title: 'Reboot Nation Unlock | @Extin_69',
+    text: 'Open the drop.\n2 / 5\nOpen your account\nRegister on the site to create your account.\nRegister now\n\u2190 Back\nNext \u2192\n1 of 5 steps done',
+    inputs: freedomInputs,
+    buttons: [
+      { index: 0, tag: 'a', text: 'Register now', ariaLabel: '', type: '', id: 'reg', href: 'https://r1iqpj.life/register', visible: true, disabled: false },
+      { index: 1, tag: 'button', text: '\u2190 Back', ariaLabel: '', type: 'button', id: 'back', href: '', visible: true, disabled: false },
+      { index: 2, tag: 'button', text: 'Next \u2192', ariaLabel: '', type: 'button', id: 'next', href: '', visible: true, disabled: true }
+    ]
+  });
+  assert.equal(step1.isGate, true, JSON.stringify(step1));
+  assert.equal(step1.step, 'wizard');
+
+  const step2 = detectGate({
+    url: 'https://freedom-from-porn.vercel.app/', title: 'Reboot Nation Unlock | @Extin_69',
+    text: 'Open the drop.\n3 / 5\nSubmit your UID\nAfter registering, copy your UID and paste it below.\nSubmit UID\n\u2190 Back\nNext \u2192\n2 of 5 steps done',
+    inputs: [freedomInputs[0], Object.assign({}, freedomInputs[1], { visible: true })],
+    buttons: [
+      { index: 0, tag: 'button', text: 'Submit UID', ariaLabel: '', type: 'button', id: 'submituid', href: '', visible: true, disabled: false },
+      { index: 1, tag: 'button', text: '\u2190 Back', ariaLabel: '', type: 'button', id: 'back', href: '', visible: true, disabled: false },
+      { index: 2, tag: 'button', text: 'Next \u2192', ariaLabel: '', type: 'button', id: 'next', href: '', visible: true, disabled: true }
+    ]
+  });
+  assert.equal(step2.isGate, true, JSON.stringify(step2));
+  assert.equal(step2.step, 'wizard');
+
+  const step4 = detectGate({
+    url: 'https://freedom-from-porn.vercel.app/', title: 'Reboot Nation Unlock | @Extin_69',
+    text: 'Open the drop.\n5 / 5\nMain link\nComplete all steps to unlock.\nOpen\n\u2190 Back\nNext \u2192\n4 of 5 steps done',
+    inputs: freedomInputs,
+    buttons: [
+      { index: 0, tag: 'a', text: 'Open', ariaLabel: '', type: '', id: 'go', href: '', visible: true, disabled: true },
+      { index: 1, tag: 'button', text: '\u2190 Back', ariaLabel: '', type: 'button', id: 'back', href: '', visible: true, disabled: false },
+      { index: 2, tag: 'button', text: 'Next \u2192', ariaLabel: '', type: 'button', id: 'next', href: '', visible: true, disabled: false }
+    ]
+  });
+  assert.equal(step4.isGate, true, JSON.stringify(step4));
+  assert.equal(step4.step, 'wizard');
+});
+
+test('wizard gate step 3: follow control with a dim Next is a follow step; unlocked step 5 is not a gate', () => {
+  const step3 = detectGate({
+    url: 'https://freedom-from-porn.vercel.app/', title: 'Reboot Nation Unlock | @Extin_69',
+    text: 'Open the drop.\n4 / 5\nFollow @Extin_69\nFollow on X, then come back to this page.\nFollow on X\n\u2190 Back\nNext \u2192\n3 of 5 steps done',
+    inputs: freedomInputs,
+    buttons: [
+      { index: 0, tag: 'a', text: 'Follow on X', ariaLabel: '', type: '', id: 'follow', href: 'https://x.com/Extin_69', visible: true, disabled: false },
+      { index: 1, tag: 'button', text: '\u2190 Back', ariaLabel: '', type: 'button', id: 'back', href: '', visible: true, disabled: false },
+      { index: 2, tag: 'button', text: 'Next \u2192', ariaLabel: '', type: 'button', id: 'next', href: '', visible: true, disabled: true }
+    ]
+  });
+  assert.equal(step3.isGate, true, JSON.stringify(step3));
+  assert.equal(step3.step, 'follow');
+  assert.equal(step3.follow.index, 0);
+
+  const step5 = detectGate({
+    url: 'https://freedom-from-porn.vercel.app/', title: 'Reboot Nation Unlock | @Extin_69',
+    text: 'Open the drop.\n5 / 5\nMain link\nUnlocked. Tap Open.\nOpen\n\u2190 Back\nNext \u2192',
+    inputs: freedomInputs,
+    buttons: [
+      { index: 0, tag: 'a', text: 'Open', ariaLabel: '', type: '', id: 'go', href: 'https://rebootnation.org', visible: true, disabled: false },
+      { index: 1, tag: 'button', text: '\u2190 Back', ariaLabel: '', type: 'button', id: 'back', href: '', visible: true, disabled: false },
+      { index: 2, tag: 'button', text: 'Next \u2192', ariaLabel: '', type: 'button', id: 'next', href: '', visible: true, disabled: false }
+    ]
+  });
+  assert.equal(step5.isGate, false, JSON.stringify(step5));
 });

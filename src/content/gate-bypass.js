@@ -28,6 +28,8 @@
     attempts: 0,
     maxAttempts: 2,
     followTries: 0,
+    wizardDummy: 0,
+    wizardTries: 0,
     panelOpen: false,
     panelMode: '',
     observer: null,
@@ -69,7 +71,7 @@
     if (el.disabled) return true;
     if (el.getAttribute('aria-disabled') === 'true') return true;
     const cls = typeof el.className === 'string' ? el.className : '';
-    if (/\b(?:off|disabled|is-disabled)\b/i.test(cls)) return true;
+    if (/\b(?:off|disabled|is-disabled|dim)\b/i.test(cls)) return true;
     try { if (getComputedStyle(el).pointerEvents === 'none') return true; } catch (e) { /* ignore */ }
     return false;
   }
@@ -244,6 +246,14 @@
     }
   }
 
+  function pressEnter(inputEl) {
+    for (const type of ['keydown', 'keypress', 'keyup']) {
+      inputEl.dispatchEvent(new KeyboardEvent(type, {
+        key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true
+      }));
+    }
+  }
+
   function clickSubmit(inputEl, submitEl) {
     if (submitEl) {
       try { submitEl.click(); return; } catch (e) { /* fall through */ }
@@ -254,11 +264,7 @@
       } catch (e) { /* fall through */ }
       try { inputEl.form.submit(); return; } catch (e) { /* fall through */ }
     }
-    for (const type of ['keydown', 'keypress', 'keyup']) {
-      inputEl.dispatchEvent(new KeyboardEvent(type, {
-        key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true
-      }));
-    }
+    pressEnter(inputEl);
   }
 
   function isGateStillActive() {
@@ -339,8 +345,18 @@
     fillInput(inputEl, url);
     await sleep(40);
 
-    // 1) Regular submit first (most gates advance on form submit).
-    clickSubmit(inputEl, submitEl);
+    // 1) Confident submit button: click it. When the only nearby control is ambiguous (e.g. a clipboard "paste"
+    //    helper next to the input, while the real action is an Enter handler), press Enter first, then click.
+    const submitScore = gate.submit ? gate.submit.score : 0;
+    if (submitEl && submitScore >= 2) {
+      clickSubmit(inputEl, submitEl);
+    } else {
+      pressEnter(inputEl);
+      await sleep(130);
+      if (!leaving && location.href === before.url && isGateStillActive() && (submitEl || inputEl.form)) {
+        clickSubmit(inputEl, submitEl);
+      }
+    }
     await sleep(160);
 
     // 2) If nothing happened (e.g. the gate only listens for a paste event), try a synthetic paste and submit again.
@@ -367,19 +383,21 @@
    * control to become enabled, and clicks it.
    */
   async function tryFollowUnlock(snap, gate) {
-    if (!gate.follow) return false;
     const unlockEl0 = gate.unlock ? snap.els.buttons[gate.unlock.index] : null;
     if (unlockEl0 && !isControlDisabled(unlockEl0)) {
       try { unlockEl0.click(); } catch (e) { /* ignore */ }
       await sleep(550);
       return true;
     }
+    if (!gate.follow) return false;
 
     const followEl = snap.els.buttons[gate.follow.index];
     if (!followEl || isControlDisabled(followEl)) return false;
+    const start = Date.now();
+    let deadline = start + 3400;
+    let extended = false;
     clickWithoutNavigation(followEl);
 
-    const deadline = Date.now() + 3400;
     while (Date.now() < deadline) {
       await sleep(180);
       if (leaving) return true;
@@ -395,8 +413,133 @@
           return true;
         }
       }
+      if (!extended) {
+        // "waiting..." progress state of tap-follow-then-wait gates (default 8 s, owners can set up to 30 s).
+        const btnBlob = (s.buttons || []).map((b) => `${b.text || ''} ${b.ariaLabel || ''}`).join('\n');
+        if (/\bwaiting\b/i.test(`${s.text || ''}\n${btnBlob}`)) {
+          extended = true;
+          deadline = start + 32000;
+        }
+      }
     }
     return false;
+  }
+
+  // --- generic wizard step walker (register -> UID -> follow -> next...) ------------------------
+
+  function visibleTextSample() {
+    return ((document.body && document.body.innerText) || '').slice(0, 3000);
+  }
+
+  function findVisibleNonXInput(snap) {
+    const inputs = snap.inputs || [];
+    for (let i = 0; i < inputs.length; i++) {
+      const inp = inputs[i];
+      if (!inp.visible) continue;
+      const blob = [inp.placeholder, inp.ariaLabel, inp.name, inp.id, inp.title].join(' ');
+      if (/x\.com|twitter\.com|status\//i.test(blob)) continue;
+      return { desc: inp, el: snap.els.inputs[inp.index] };
+    }
+    return null;
+  }
+
+  function findAdvanceControl(snap) {
+    const buttons = snap.buttons || [];
+    let best = null;
+    let bestScore = -1;
+    for (let i = 0; i < buttons.length; i++) {
+      const b = buttons[i];
+      if (!b.visible) continue;
+      const text = [b.text, b.ariaLabel].filter(Boolean).join(' ');
+      let s = 0;
+      if (/^(?:next|continue|proceed)\b|^(?:다음|계속)/i.test(text)) s = 3;
+      else if (/\b(?:unlock|open|check|reveal)\b|열기|풀기|확인/i.test(text)) s = 2;
+      if (/\b(?:back|previous|close|cancel|copy|paste|follow)\b|이전|뒤로|닫기|취소|복사|붙여|팔로우/i.test(text)) s = 0;
+      if (s <= 0) continue;
+      if (s > bestScore) { bestScore = s; best = { desc: b, el: snap.els.buttons[b.index] }; }
+    }
+    return best;
+  }
+
+  /*
+   * Advances wizard-style gates that keep adding local-only steps (open a registration page, type any UID,
+   * follow, ...). It only performs actions the page itself verifies locally; it never submits anything to a server.
+   * Returns true when an action was performed so the caller re-detects the new step.
+   */
+  async function tryWizardStep(snap) {
+    const beforeText = visibleTextSample();
+    const beforeUrl = location.href;
+    const dummyValues = ['123456789', '12345678', 'test@example.com'];
+    let acted = false;
+
+    const inp = findVisibleNonXInput(snap);
+    if (inp) {
+      const blob = [inp.desc.placeholder, inp.desc.ariaLabel, inp.desc.name, inp.desc.id].join(' ');
+      const dummy = /email|e-mail|메일/i.test(blob) || inp.desc.type === 'email'
+        ? 'test@example.com'
+        : dummyValues[state.wizardDummy % 2];
+      state.wizardDummy += 1;
+      try { inp.el.scrollIntoView({ block: 'center' }); } catch (e) { /* ignore */ }
+      try { inp.el.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
+      fillInput(inp.el, dummy);
+      await sleep(90);
+      const buttons = snap.buttons || [];
+      let sub = null;
+      let subScore = 0;
+      for (const b of buttons) {
+        if (!b.visible || b.disabled) continue;
+        const text = [b.text, b.ariaLabel].filter(Boolean).join(' ');
+        let s = 0;
+        if (/\b(?:submit|confirm|verify|save|apply|check)\b|제출|인증|확인/i.test(text)) s = 2;
+        else if (/\bcontinue\b|계속/i.test(text)) s = 1;
+        if (/\b(?:next|back|previous|cancel|close|open|register|follow)\b|다음|이전|뒤로|취소|닫기|열기|가입|팔로우/i.test(text)) s = 0;
+        if (s > subScore) { subScore = s; sub = b; }
+      }
+      if (sub) {
+        try { snap.els.buttons[sub.index].click(); } catch (e) { /* ignore */ }
+        await sleep(200);
+      }
+      acted = true;
+    } else {
+      // Activation control on the current step (e.g. "Register now" / "Verify"): run its local handler
+      // WITHOUT letting it open the external page/tab.
+      const buttons = snap.buttons || [];
+      for (const b of buttons) {
+        if (!b.visible) continue;
+        const text = [b.text, b.ariaLabel].filter(Boolean).join(' ');
+        if (!/\b(?:register|sign\s?up|create|verify|join|connect|activate|start|confirm)\b|가입|인증|확인|시작/i.test(text)) continue;
+        if (/\b(?:back|next|continue|claim|unlock|follow|copy|paste)\b|다음|이전|뒤로|팔로우|복사|붙여/i.test(text)) continue;
+        const el = snap.els.buttons[b.index];
+        if (!el || isControlDisabled(el)) continue;
+        clickWithoutNavigation(el);
+        await sleep(220);
+        acted = true;
+        break;
+      }
+    }
+
+    if (leaving || location.href !== beforeUrl) return true;
+
+    const s2 = collectSnapshot();
+    const adv = findAdvanceControl(s2);
+    if (adv && adv.el) {
+      if (acted) {
+        // Even a visually "dim" Next button may work now that the local condition is satisfied; the page checks its own flag on click.
+        try { adv.el.click(); } catch (e) { /* ignore */ }
+        await sleep(450);
+        return true;
+      }
+      // No local action on this step: the advance control itself may be the final unlock (e.g. "Main link" step).
+      const beforeAdvText = visibleTextSample();
+      clickWithoutNavigation(adv.el);
+      await sleep(600);
+      if (leaving || location.href !== beforeUrl) return true;
+      if (!XG.detectGate(collectSnapshot()).isGate) return true;
+      return visibleTextSample() !== beforeAdvText;
+    }
+
+    const afterText = visibleTextSample();
+    return acted && afterText !== beforeText;
   }
 
   async function scan() {
@@ -431,6 +574,15 @@
         state.lastGate = gate.isGate;
         if (!gate.isGate) { markUnlocked(); return; }
 
+        if (gate.step === 'wizard') {
+          const moved = await tryWizardStep(snap);
+          if (moved) { state.wizardTries = 0; await sleep(250); continue; }
+          state.wizardTries += 1;
+          if (state.wizardTries >= 3) break;
+          await sleep(300);
+          continue;
+        }
+
         if (gate.step === 'follow') {
           state.followTries += 1;
           const ok = await tryFollowUnlock(snap, gate);
@@ -461,7 +613,7 @@
   function scheduleScan(delay) {
     if (!state.started || state.done || state.paused || !state.enabled) return;
     clearTimeout(state.scanTimer);
-    state.scanTimer = setTimeout(() => { scan().catch(() => {}); }, delay == null ? 400 : delay);
+    state.scanTimer = setTimeout(() => { scan().catch((e) => { try { console.error('XGB scan error', e && e.stack || e); } catch (_) {} }); }, delay == null ? 400 : delay);
   }
 
   function startObserver() {
@@ -629,6 +781,8 @@
     state.candidateIndex = 0;
     state.attempts = 0;
     state.followTries = 0;
+    state.wizardTries = 0;
+    state.wizardDummy = 0;
     state.sourceCheckedOnce = true;
     closePanel();
     startObserver();
@@ -677,6 +831,8 @@
         state.done = false;
         state.attempts = 0;
         state.followTries = 0;
+        state.wizardTries = 0;
+        state.wizardDummy = 0;
         state.candidates = [];
         state.candidateIndex = 0;
         state.sourceCheckedOnce = true;

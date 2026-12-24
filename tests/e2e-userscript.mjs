@@ -1,4 +1,4 @@
-/*
+﻿/*
  * End-to-end check for the userscript build (dist/x-gate-bypass.user.js).
  * No extension is loaded; the browser is launched plain, mobile-sized (390x844), with a GM_* shim
  * backed by a routed https://gm.xgate.test store so GM_getValue/GM_setValue behave across origins.
@@ -219,7 +219,7 @@ try {
     const page = await context.newPage();
     await page.goto(base + '/gate-3step.html');
     await page.waitForSelector('#s3:not(.hidden)', { timeout: 10000 });
-    assert.equal(await page.inputValue('#link'), 'https://x.com/tifeoxweb/status/1');
+    assert.equal(await page.inputValue('#link'), 'https://x.com/tifeoxweb/status/1000000000000000000');
     assert.equal(await visibleHost(page, 'xgate-bypass-host'), false);
     await page.close();
   });
@@ -231,7 +231,7 @@ try {
     await page.goto(base + '/gate-follow.html');
     await page.waitForSelector('#s3:not(.hidden)', { timeout: 12000 });
     assert.equal(context.pages().length, pagesBefore + 1);
-    assert.equal(await page.inputValue('#link'), 'https://x.com/fxtrader/status/1');
+    assert.equal(await page.inputValue('#link'), 'https://x.com/fxtrader/status/1000000000000000000');
     await page.close();
   });
 
@@ -334,7 +334,7 @@ try {
         await page.goto('https://willow-ember-vk7ub.deed.page/', { waitUntil: 'domcontentloaded' });
         await page.waitForSelector('#s3:not(.hidden)', { timeout: 25000 });
         assert.equal(await page.getAttribute('#go', 'href'), 'https://venice.ai');
-        assert.equal(await page.inputValue('#link'), 'https://x.com/tifeoxweb/status/1');
+        assert.equal(await page.inputValue('#link'), 'https://x.com/tifeoxweb/status/1000000000000000000');
         return 'unlocked';
       } finally { await page.close().catch(() => {}); }
     });
@@ -345,7 +345,7 @@ try {
       try {
         await page.goto('https://genius-remote-jobs.surge.sh/', { waitUntil: 'domcontentloaded' });
         await page.waitForSelector('#s3:not(.hidden)', { timeout: 25000 });
-        assert.equal(await page.inputValue('#link'), 'https://x.com/geniusDZN/status/1');
+        assert.equal(await page.inputValue('#link'), 'https://x.com/geniusDZN/status/1000000000000000000');
         assert.equal(await page.getAttribute('#open', 'href'), 'https://remotejobsrightnow.com/');
         return 'unlocked';
       } finally { await page.close().catch(() => {}); }
@@ -384,10 +384,45 @@ try {
       const [gate] = await Promise.all([context.waitForEvent('page'), page.click('#ext-live-genius')]);
       try {
         await gate.waitForSelector('#s3:not(.hidden)', { timeout: 30000 });
-        assert.equal(await gate.inputValue('#link'), 'https://x.com/geniusDZN/status/1');
+        assert.equal(await gate.inputValue('#link'), 'https://x.com/geniusDZN/status/1000000000000000000');
         return 'unlocked via derived handle';
       } finally {
         await gate.close().catch(() => {});
+        await page.close().catch(() => {});
+      }
+    });
+    await step('LIVE omimi-stash.web.app/gemini-students/ directly (userscript, follow wait -> continue -> post link)', async () => {
+      clearStore();
+      const page = await context.newPage();
+      try {
+        await page.goto('https://omimi-stash.web.app/gemini-students/', { waitUntil: 'domcontentloaded' });
+        await page.waitForSelector('#step3:not(.hidden)', { timeout: 30000 });
+        assert.equal(await page.inputValue('#postLink'), 'https://x.com/Decentralpapi/status/1000000000000000000');
+        assert.equal(await page.getAttribute('#mainBtn', 'href'), 'https://gemini.google/students/');
+        return 'step 3 unlocked';
+      } finally { await page.close().catch(() => {}); }
+    });
+
+    await step('LIVE freedom-from-porn.vercel.app directly (userscript, 5-step wizard)', async () => {
+      clearStore();
+      const page = await context.newPage();
+      const popups = [];
+      const onPage = (p) => popups.push(p);
+      context.on('page', onPage);
+      try {
+        await page.goto('https://freedom-from-porn.vercel.app/', { waitUntil: 'domcontentloaded' });
+        await page.waitForFunction(() => {
+          const go = document.getElementById('go');
+          return !!(go && go.getAttribute('href') === 'https://rebootnation.org' && !go.classList.contains('off'));
+        }, null, { timeout: 30000 });
+        assert.match(await page.textContent('#n4'), /Unlocked/);
+        assert.equal(await page.inputValue('#url'), 'https://x.com/Extin_69/status/1000000000000000000');
+        const popupUrls = popups.map((p) => p.url());
+        assert.ok(!popupUrls.some((u) => /r1iqpj|casino|x\.com/i.test(u)), 'unexpected popup: ' + popupUrls.join(', '));
+        return 'unlocked';
+      } finally {
+        context.off('page', onPage);
+        for (const p of popups) await p.close().catch(() => {});
         await page.close().catch(() => {});
       }
     });
