@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Simple copy-link gate (fixture)</title>
+<style>
+  body { margin: 0; background: #0f2a2e; color: #e8f1ef; font-family: system-ui, sans-serif; }
+  main { max-width: 520px; margin: 0 auto; padding: 40px 16px; }
+  form { background: #f4faf8; color: #12302f; border-radius: 16px; padding: 20px; display: grid; gap: 10px; }
+  h1 { margin: 0; font-size: 30px; }
+  p { margin: 0; color: #b9d0cc; }
+  button { padding: 14px; border: 0; border-radius: 10px; background: #0f8a6a; color: #fff; font: 700 16px system-ui, sans-serif; cursor: pointer; }
+  input { padding: 13px 12px; border: 1.5px solid #b9d0cc; border-radius: 10px; font: 16px system-ui, sans-serif; }
+  small { min-height: 18px; color: #b3261e; font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Unlock the guide</h1>
+  <p>Copy the link to the X post that brought you here and paste it below to open the page.</p>
+  <form id="f">
+    <button type="submit" id="pasteBtn">Paste link</button>
+    <input id="link" inputmode="url" autocomplete="off" aria-label="X or Twitter link" aria-describedby="feedback" placeholder="or paste the link here" spellcheck="false">
+    <small id="feedback" role="status"></small>
+  </form>
+</main>
+<script>
+(function () {
+  var input = document.getElementById('link');
+  var feedback = document.getElementById('feedback');
+  function valid(v) {
+    v = String(v || '').trim();
+    if (!v || /[\s\\]/.test(v)) return false;
+    try {
+      var u = new URL(/^https?:\/\//i.test(v) ? v : 'https://' + v);
+      return /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)*(?:twitter\.com|x\.com)$/i.test(u.hostname);
+    } catch (e) { return false; }
+  }
+  function unlock(v) {
+    if (valid(v)) { window.location.assign('/unlocked.html'); return true; }
+    feedback.textContent = 'Use a link from x.com or twitter.com.';
+    input.focus();
+    input.select();
+    return false;
+  }
+  document.getElementById('f').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    if (input.value.trim()) unlock(input.value);
+    else feedback.textContent = 'Paste the link directly into the field above.';
+  });
+  input.addEventListener('paste', function (ev) {
+    ev.preventDefault();
+    var text = ev.clipboardData ? ev.clipboardData.getData('text') : '';
+    input.value = text;
+    unlock(text);
+  });
+})();
+</script>
+</body>
+</html>

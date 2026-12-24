@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Venice AI unlock (fixture) &middot; shared by @tifeoxweb</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0f2a2e; color: #e8f1ef; font-family: system-ui, sans-serif; line-height: 1.5; }
+  .wrap { max-width: 520px; margin: 0 auto; padding: 24px 14px 96px; }
+  h1 { font-size: 34px; margin: 20px 0 10px; color: #fff; }
+  .lead { color: #b9d0cc; margin: 0 0 20px; }
+  .card { background: #f4faf8; color: #12302f; border-radius: 20px; padding: 20px 16px 22px; }
+  .prog { display: flex; gap: 6px; margin-bottom: 10px; }
+  .prog i { flex: 1; height: 4px; border-radius: 9px; background: #d3e3df; }
+  .prog i.on { background: #0f8a6a; }
+  h2 { font-size: 22px; margin: 0 0 6px; }
+  p { margin: 0 0 8px; color: #3b5a57; }
+  .btn, button { display: block; width: 100%; text-align: center; border: 0; border-radius: 12px; padding: 15px 14px; font: 700 16px system-ui, sans-serif; text-decoration: none; cursor: pointer; margin-top: 12px; }
+  .primary { background: #0f8a6a; color: #fff; }
+  .dark { background: #12302f; color: #fff; }
+  button:disabled { opacity: .4; cursor: not-allowed; }
+  label { display: block; font-size: 13px; color: #5b7a76; margin: 10px 0 5px; }
+  input { width: 100%; padding: 14px 12px; border: 1.5px solid #b9d0cc; border-radius: 12px; font: 16px system-ui, sans-serif; }
+  .err { color: #b3261e; font-weight: 600; font-size: 14px; min-height: 0; }
+  .done { display: inline-block; background: #dcf3e8; color: #0b6b50; font-weight: 700; font-size: 13px; border-radius: 999px; padding: 5px 12px; }
+  .hidden { display: none; }
+  .facts { padding-left: 20px; margin: 12px 0; }
+  .small { font-size: 13px; color: #5b7a76; }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <h1>Venice AI: private AI for creators</h1>
+  <p class="lead">follow @tifeoxweb and drop a post link to open it.</p>
+  <div class="card">
+    <div class="prog" aria-hidden="true"><i class="on" id="p1"></i><i id="p2"></i><i id="p3"></i></div>
+
+    <section id="s1">
+      <h2>follow @tifeoxweb on X</h2>
+      <p>tap the button, follow Tife, then come back to this tab.</p>
+      <a class="btn primary" id="follow" href="https://x.com/intent/follow?screen_name=tifeoxweb" target="_blank" rel="noopener">follow @tifeoxweb</a>
+      <button type="button" class="dark" id="next1" disabled>next: paste a post link</button>
+      <p class="small" id="n1">the next button turns on after you open the follow page.</p>
+    </section>
+
+    <section id="s2" class="hidden">
+      <h2>paste a @tifeoxweb post link</h2>
+      <span class="done">follow page opened</span>
+      <p>copy the link of any post from @tifeoxweb and paste it here.</p>
+      <label for="link">post link</label>
+      <input id="link" type="url" inputmode="url" autocomplete="off" placeholder="https://x.com/tifeoxweb/status/...">
+      <p class="err" id="e2" role="alert"></p>
+      <button type="button" class="primary" id="unlock">unlock the link</button>
+    </section>
+
+    <section id="s3" class="hidden">
+      <h2>unlocked: Venice AI</h2>
+      <span class="done">link unlocked</span>
+      <ul class="facts">
+        <li>video generation with models including Kling, Runway, Veo and Seedance.</li>
+        <li>image, text and audio creation from a single workspace.</li>
+        <li>free plan available.</li>
+      </ul>
+      <a class="btn primary" id="go" href="https://venice.ai" target="_blank" rel="noopener">open venice.ai</a>
+      <a href="https://venice.ai" target="_blank" rel="noopener">https://venice.ai</a>
+    </section>
+  </div>
+</main>
+<script>
+(function () {
+  var opened = false;
+  function show(n) {
+    [1, 2, 3].forEach(function (i) {
+      document.getElementById('s' + i).classList.toggle('hidden', i !== n);
+      document.getElementById('p' + i).classList.toggle('on', i <= n);
+    });
+  }
+  function enableNext() {
+    if (!opened) return;
+    document.getElementById('next1').disabled = false;
+    document.getElementById('n1').textContent = 'now paste a post link from @tifeoxweb.';
+  }
+  document.getElementById('follow').addEventListener('click', function () {
+    opened = true;
+    setTimeout(enableNext, 2500);
+  });
+  window.addEventListener('focus', enableNext);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) enableNext(); });
+  document.getElementById('next1').addEventListener('click', function () { if (opened) show(2); });
+
+  var HANDLE = 'tifeoxweb';
+  function check(raw) {
+    var v = (raw || '').trim().replace(/^[<"'(\s]+|[>"'.,)\s]+$/g, '');
+    if (!v) return { ok: false, msg: 'paste a post link first.' };
+    if (!/^https?:\/\//i.test(v)) v = 'https://' + v;
+    var u;
+    try { u = new URL(v); } catch (e) { return { ok: false, msg: "that doesn't look like a link." }; }
+    var host = u.hostname.toLowerCase();
+    if (!/^(www\.|mobile\.|m\.)?(x|twitter)\.com$/.test(host)) return { ok: false, msg: 'that link is not from X.' };
+    var parts = u.pathname.split('/').filter(Boolean);
+    if (parts.length >= 3 && parts[0].toLowerCase() === 'i' && parts[1].toLowerCase() === 'status') {
+      return { ok: false, msg: "that link doesn't show who posted it." };
+    }
+    if (parts.length < 3 || parts[1].toLowerCase() !== 'status' || !/^\d+$/.test(parts[2])) {
+      if (parts.length && parts[0].toLowerCase() === HANDLE) return { ok: false, msg: 'that is the profile link.' };
+      return { ok: false, msg: 'paste a link to a post, like x.com/tifeoxweb/status/...' };
+    }
+    if (parts[0].toLowerCase() !== HANDLE) {
+      return { ok: false, msg: 'that post is from @' + parts[0] + ', not @tifeoxweb.' };
+    }
+    return { ok: true };
+  }
+  function unlock() {
+    var r = check(document.getElementById('link').value);
+    var e = document.getElementById('e2');
+    if (!r.ok) { e.textContent = r.msg; return; }
+    e.textContent = '';
+    show(3);
+  }
+  document.getElementById('unlock').addEventListener('click', unlock);
+  document.getElementById('link').addEventListener('keydown', function (ev) {
+    if (ev.key === 'Enter') { ev.preventDefault(); unlock(); }
+  });
+})();
+</script>
+</body>
+</html>

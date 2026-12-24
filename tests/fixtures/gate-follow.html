@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Follow step gate (fixture) &middot; @fxtrader</title>
+<style>
+  body { margin: 0; background: #101418; color: #e5e7eb; font-family: system-ui, sans-serif; }
+  main { max-width: 520px; margin: 0 auto; padding: 32px 16px; }
+  section { background: #fff; color: #111827; border-radius: 16px; padding: 20px; display: grid; gap: 10px; }
+  input { padding: 12px; border: 1.5px solid #cbd5e1; border-radius: 10px; font: 16px system-ui, sans-serif; }
+  button, a.btn { display: block; text-align: center; padding: 13px; border: 0; border-radius: 10px; font: 700 16px system-ui, sans-serif; text-decoration: none; cursor: pointer; }
+  button { background: #2563eb; color: #fff; }
+  a.btn { background: #111827; color: #fff; }
+  button:disabled { opacity: .4; cursor: not-allowed; }
+  .err { color: #b91c1c; min-height: 18px; font-weight: 600; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <p>shared by @fxtrader</p>
+  <section id="s1">
+    <h2>paste a post link</h2>
+    <p>any post link from @fxtrader works.</p>
+    <label for="link">post link</label>
+    <input id="link" type="url" inputmode="url" autocomplete="off" placeholder="https://x.com/fxtrader/status/...">
+    <p class="err" id="e1" role="alert"></p>
+    <button type="button" id="cont" onclick="step1()">continue</button>
+  </section>
+  <section id="s2" class="hidden">
+    <h2>follow @fxtrader</h2>
+    <p>tap follow, then come back to this tab. the unlock button turns on once you've opened the follow page.</p>
+    <a class="btn" id="follow" href="https://x.com/intent/follow?screen_name=fxtrader" target="_blank" rel="noopener" onclick="markFollow()">follow @fxtrader on X</a>
+    <button type="button" id="done" disabled onclick="step2()">unlock</button>
+    <p id="n2">unlock is off until you tap follow.</p>
+  </section>
+  <section id="s3" class="hidden">
+    <h2>unlocked</h2>
+    <a class="btn" id="open" href="https://example.com/reward" target="_blank" rel="noopener">open reward</a>
+  </section>
+</main>
+<script>
+var followed = false;
+function show(n) {
+  [1, 2, 3].forEach(function (i) { document.getElementById('s' + i).classList.toggle('hidden', i !== n); });
+}
+function valid(v) {
+  return /^https?:\/\/(www\.|mobile\.|m\.)?(x\.com|twitter\.com)\/fxtrader\/status\/\d+/i.test(v.trim());
+}
+function step1() {
+  var v = document.getElementById('link').value.trim();
+  var e = document.getElementById('e1');
+  if (!v || !valid(v)) { e.textContent = "that link isn't a post from @fxtrader."; return; }
+  e.textContent = '';
+  show(2);
+}
+function markFollow() {
+  followed = true;
+  setTimeout(function () { document.getElementById('done').disabled = false; }, 1200);
+}
+function step2() { if (!followed) return; show(3); }
+</script>
+</body>
+</html>

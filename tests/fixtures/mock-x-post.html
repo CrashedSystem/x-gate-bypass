@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tife on X (mock)</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 640px; margin: 20px auto; }
+  article { border: 1px solid #cbd5e1; border-radius: 12px; padding: 14px; margin-bottom: 12px; }
+  article a { color: #1d4ed8; }
+</style>
+</head>
+<body>
+<article data-testid="tweet">
+  <div><a href="/tifeoxweb/status/1111111111111111111"><time datetime="2026-12-20T00:00:00Z">Dec 20</time></a></div>
+  <p>Venice AI is great. <a id="ext-same" href="{{BASE}}/gate-3step.html">link same tab</a></p>
+  <p><a id="ext-new" href="{{BASE}}/gate-simple.html" target="_blank" rel="noopener">link new tab</a></p>
+  <p><a id="ext-3step-new" href="{{BASE}}/gate-3step.html" target="_blank" rel="noopener">new tab 3-step</a></p>
+  <p><a id="ext-handle-hidden" href="{{BASE}}/gate-handle-hidden.html" target="_blank" rel="noopener">new tab handle hidden</a></p>
+  <p><a id="ext-opaque" href="{{BASE}}/gate-opaque.html" target="_blank" rel="noopener">opaque gate</a></p>
+  <p><a id="ext-live-what" href="https://whatshouldipost.net/" target="_blank" rel="noopener">live whatshouldipost</a></p>
+  <p><a id="ext-live-willow" href="https://willow-ember-vk7ub.deed.page/" target="_blank" rel="noopener">live willow example</a></p>
+  <p><a id="ext-live-genius" href="https://genius-remote-jobs.surge.sh/" target="_blank" rel="noopener">live genius</a></p>
+  <p><a id="ext-live-freeremote" href="https://free-remote-jobs-right-now.deed.page/" target="_blank" rel="noopener">live free remote</a></p>
+  <p><a id="ext-live-jobdrop" href="https://job-sites-drop.deed.page/" target="_blank" rel="noopener">live job drop</a></p>
+</article>
+<article data-testid="tweet">
+  <div><a href="/other/status/2222222222222222222"><time datetime="2026-12-21T00:00:00Z">Dec 21</time></a></div>
+  <p>Other post. <a id="ext-normal" href="{{BASE}}/normal-form.html">normal link</a></p>
+</article>
+</body>
+</html>

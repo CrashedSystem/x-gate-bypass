@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>X Gate Bypass</title>
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+<header class="head">
+  <h1>X Gate Bypass</h1>
+  <label class="switch" title="자동 우회 사용">
+    <input type="checkbox" id="enabled" aria-label="자동 우회 사용">
+    <span class="slider"></span>
+  </label>
+</header>
+
+<section class="card">
+  <div class="row"><span class="k">이 탭</span><span class="v" id="pageState">확인 중…</span></div>
+  <div class="row"><span class="k">원본 X 게시물</span><span class="v url" id="sourceUrl">없음</span></div>
+  <div class="actions">
+    <button type="button" id="rerun" class="primary">이 페이지에서 다시 실행</button>
+  </div>
+</section>
+
+<section class="card">
+  <label class="label" for="manual">원본 X 게시물 링크 직접 지정</label>
+  <div class="inline">
+    <input type="url" id="manual" placeholder="https://x.com/user/status/123" autocomplete="off" spellcheck="false">
+    <button type="button" id="save">저장</button>
+  </div>
+  <p class="hint" id="msg" role="status"></p>
+</section>
+
+<footer class="foot">
+  <button type="button" id="options" class="link">사이트별 직행 규칙 설정</button>
+  <span class="ver">v1.0.0</span>
+</footer>
+<script src="../core/rules.js"></script>
+<script src="popup.js"></script>
+</body>
+</html>

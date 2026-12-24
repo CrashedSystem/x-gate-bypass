@@ -1,0 +1,42 @@
+{
+  "manifest_version": 3,
+  "name": "X Gate Bypass",
+  "version": "1.0.0",
+  "description": "X 게시물 링크를 복사해 붙여넣어야 열리는 copy-link 게이트 페이지에 원본 게시물 링크를 자동으로 채워 넣습니다.",
+  "permissions": ["storage", "webNavigation"],
+  "host_permissions": ["<all_urls>"],
+  "background": {
+    "service_worker": "src/background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://x.com/*",
+        "https://twitter.com/*",
+        "https://mobile.x.com/*",
+        "https://mobile.twitter.com/*"
+      ],
+      "js": ["src/core/rules.js", "src/content/x-capture.js"],
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "exclude_matches": [
+        "https://x.com/*",
+        "https://twitter.com/*",
+        "https://mobile.x.com/*",
+        "https://mobile.twitter.com/*"
+      ],
+      "js": ["src/core/rules.js", "src/core/detector.js", "src/content/gate-bypass.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_title": "X Gate Bypass",
+    "default_popup": "src/popup/popup.html"
+  },
+  "options_ui": {
+    "page": "src/options/options.html",
+    "open_in_tab": true
+  }
+}

@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Opaque copy-link gate (fixture)</title>
+<style>
+  body { margin: 0; background: #111827; color: #f9fafb; font-family: system-ui, sans-serif; }
+  main { max-width: 520px; margin: 0 auto; padding: 40px 16px; }
+  form { background: #fff; color: #111827; border-radius: 14px; padding: 20px; display: grid; gap: 10px; }
+  input { padding: 12px; border: 1.5px solid #cbd5e1; border-radius: 10px; font: 16px system-ui, sans-serif; }
+  button { padding: 13px; border: 0; border-radius: 10px; background: #2563eb; color: #fff; font: 700 16px system-ui, sans-serif; cursor: pointer; }
+  .err { color: #b91c1c; min-height: 18px; font-weight: 600; }
+  .hidden { display: none; }
+  a { color: #93c5fd; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Unlock the page</h1>
+  <p>Copy the link to the X post that brought you here and paste it below to open the page.</p>
+  <form id="f">
+    <input id="link" type="url" inputmode="url" autocomplete="off" placeholder="or paste the link here" aria-label="X or Twitter link">
+    <button type="submit" id="unlock">Paste link</button>
+    <p class="err" id="e2" role="alert"></p>
+  </form>
+  <section id="s3" class="hidden">
+    <h2 id="unlockedTitle">unlocked</h2>
+    <p><a id="go" href="https://example.com/reward">open reward</a></p>
+  </section>
+</main>
+<script>
+(function () {
+  // Only this exact post link is accepted, and the page never mentions it anywhere visible.
+  var EXPECTED_PATH = '/tifeoxweb/status/4242424242424242424';
+  var form = document.getElementById('f');
+  var input = document.getElementById('link');
+  var err = document.getElementById('e2');
+  form.addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var raw = input.value.trim();
+    var u = null;
+    try { u = new URL(/^https?:\/\//i.test(raw) ? raw : 'https://' + raw); } catch (e) {}
+    var ok = false;
+    if (u && /^(?:www\.|mobile\.|m\.)?(?:x|twitter)\.com$/i.test(u.hostname) && u.username === '' && u.password === '' && u.port === '') {
+      var p = u.pathname.replace(/\/+$/, '');
+      ok = p.toLowerCase() === EXPECTED_PATH;
+    }
+    if (!ok) { err.textContent = 'That link cannot open this page. Paste the exact post link that brought you here.'; return; }
+    err.textContent = '';
+    form.classList.add('hidden');
+    document.getElementById('s3').classList.remove('hidden');
+  });
+  input.addEventListener('paste', function (ev) {
+    ev.preventDefault();
+    input.value = ev.clipboardData ? ev.clipboardData.getData('text') : '';
+  });
+})();
+</script>
+</body>
+</html>

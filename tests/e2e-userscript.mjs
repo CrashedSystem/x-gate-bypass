@@ -1,0 +1,408 @@
+/*
+ * End-to-end check for the userscript build (dist/x-gate-bypass.user.js).
+ * No extension is loaded; the browser is launched plain, mobile-sized (390x844), with a GM_* shim
+ * backed by a routed https://gm.xgate.test store so GM_getValue/GM_setValue behave across origins.
+ * Run: node tools/build-userscript.mjs ; node tests/e2e-userscript.mjs   (LIVE=1 for real sites)
+ */
+import http from 'node:http';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const FIXTURES = path.join(__dirname, 'fixtures');
+const ROOT = path.resolve(__dirname, '..');
+const USERSCRIPT = path.join(ROOT, 'dist', 'x-gate-bypass.user.js');
+const require = createRequire(import.meta.url);
+const LIVE = process.env.LIVE === '1';
+
+function loadPlaywright() {
+  const appData = process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming');
+  const candidates = [
+    process.env.PLAYWRIGHT_CORE_PATH,
+    'playwright-core',
+    path.join(appData, 'npm', 'node_modules', '@playwright', 'mcp', 'node_modules', 'playwright-core'),
+    path.join(appData, 'npm', 'node_modules', 'openclaw', 'node_modules', 'playwright-core'),
+    path.join(appData, 'npm', 'node_modules', 'rea-agents', 'node_modules', 'playwright-core')
+  ].filter(Boolean);
+  for (const c of candidates) {
+    try { return require(c); } catch (e) { /* try next */ }
+  }
+  throw new Error('playwright-core not found. Set PLAYWRIGHT_CORE_PATH to its folder.');
+}
+
+function findBrowser() {
+  const candidates = [process.env.CHROME_PATH, process.env.CHROMIUM_PATH].filter(Boolean);
+  const pwRoot = path.join(process.env.LOCALAPPDATA || '', 'ms-playwright');
+  try {
+    const builds = fs.readdirSync(pwRoot)
+      .filter((n) => /^chromium-\d+$/.test(n))
+      .sort((a, b) => Number(b.split('-')[1]) - Number(a.split('-')[1]));
+    for (const b of builds) {
+      const dir = path.join(pwRoot, b);
+      candidates.push(path.join(dir, 'chrome-win64', 'chrome.exe'), path.join(dir, 'chrome-win', 'chrome.exe'));
+    }
+  } catch (e) { /* no bundled chromium */ }
+  candidates.push(
+    'C:/Program Files/Google/Chrome/Application/chrome.exe',
+    'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
+    'C:/Program Files/Microsoft/Edge/Application/msedge.exe'
+  );
+  for (const c of candidates) {
+    if (c && fs.existsSync(c)) return c;
+  }
+  return undefined;
+}
+
+function startServer() {
+  return new Promise((resolve) => {
+    const server = http.createServer((req, res) => {
+      let pathname;
+      try { pathname = decodeURIComponent(new URL(req.url, 'http://x').pathname); }
+      catch (e) { res.writeHead(400); res.end('bad request'); return; }
+      const rel = pathname === '/' ? 'unlocked.html' : pathname.replace(/^\/+/, '');
+      const file = path.resolve(FIXTURES, rel);
+      if (!file.startsWith(FIXTURES + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
+        res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
+        res.end('not found');
+        return;
+      }
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+      fs.createReadStream(file).pipe(res);
+    });
+    server.listen(0, () => resolve({ server, port: server.address().port }));
+  });
+}
+
+const results = [];
+async function step(name, fn) {
+  const t0 = Date.now();
+  try {
+    const note = await fn();
+    results.push({ name, ok: true });
+    console.log(`PASS  ${name} (${Date.now() - t0} ms)${note ? ' - ' + note : ''}`);
+  } catch (e) {
+    results.push({ name, ok: false });
+    console.log(`FAIL  ${name} (${Date.now() - t0} ms)`);
+    console.log('      ' + String((e && e.message) || e).split('\n').join('\n      '));
+  }
+}
+
+if (!fs.existsSync(USERSCRIPT)) {
+  console.error('dist/x-gate-bypass.user.js not found. Run: node tools/build-userscript.mjs');
+  process.exit(2);
+}
+
+const { server, port } = await startServer();
+const base = `http://127.0.0.1:${port}`;
+const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'xgate-us-e2e-'));
+const { chromium } = loadPlaywright();
+const browserPath = findBrowser();
+if (!browserPath) {
+  console.error('Chromium/Chrome executable not found. Set CHROME_PATH.');
+  process.exit(2);
+}
+
+const gmStore = new Map();
+const gmShim = `
+(function () {
+  var BASE = 'https://gm.xgate.test';
+  window.__xgbMenus = [];
+  window.GM_getValue = function (key, def) {
+    try {
+      var x = new XMLHttpRequest();
+      x.open('GET', BASE + '/get?key=' + encodeURIComponent(key), false);
+      x.send();
+      var r = JSON.parse(x.responseText);
+      return (r && r.value !== null && r.value !== undefined) ? r.value : def;
+    } catch (e) { return def; }
+  };
+  window.GM_setValue = function (key, val) {
+    try {
+      var x = new XMLHttpRequest();
+      x.open('POST', BASE + '/set', false);
+      x.setRequestHeader('Content-Type', 'text/plain');
+      x.send(JSON.stringify({ key: key, value: val }));
+    } catch (e) {}
+  };
+  window.GM_registerMenuCommand = function (name, fn) { window.__xgbMenus.push({ name: name, fn: fn }); };
+})();
+`;
+const userscriptSource = gmShim + '\n' + fs.readFileSync(USERSCRIPT, 'utf8');
+
+let context;
+try {
+  context = await chromium.launchPersistentContext(userDataDir, {
+    executablePath: browserPath,
+    headless: true,
+    args: ['--no-first-run', '--no-default-browser-check'],
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 2,
+    isMobile: true,
+    hasTouch: true
+  });
+  context.setDefaultTimeout(15000);
+
+  await context.route('https://gm.xgate.test/**', async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    const headers = {
+      'access-control-allow-origin': '*',
+      'access-control-allow-methods': 'GET, POST, OPTIONS',
+      'access-control-allow-headers': '*',
+      'content-type': 'application/json'
+    };
+    if (req.method() === 'OPTIONS') { await route.fulfill({ status: 204, headers, body: '' }); return; }
+    try {
+      if (url.pathname === '/get') {
+        const key = url.searchParams.get('key');
+        const value = gmStore.has(key) ? gmStore.get(key) : null;
+        await route.fulfill({ status: 200, headers, body: JSON.stringify({ value }) });
+      } else if (url.pathname === '/set') {
+        const body = JSON.parse(req.postData() || '{}');
+        gmStore.set(body.key, body.value);
+        await route.fulfill({ status: 200, headers, body: JSON.stringify({ ok: true }) });
+      } else {
+        await route.fulfill({ status: 404, headers, body: '{}' });
+      }
+    } catch (e) {
+      await route.fulfill({ status: 500, headers, body: JSON.stringify({ error: String(e) }) });
+    }
+  });
+
+  const mockHtml = fs.readFileSync(path.join(FIXTURES, 'mock-x-post.html'), 'utf8').replaceAll('{{BASE}}', base);
+  await context.route('https://x.com/**', (route) => route.fulfill({
+    status: 200,
+    contentType: 'text/html; charset=utf-8',
+    body: mockHtml
+  }));
+
+  await context.addInitScript({ content: userscriptSource });
+
+  const clearStore = () => { gmStore.clear(); };
+  const visibleHost = (page, id) => page.evaluate((hid) => {
+    const h = document.getElementById(hid);
+    return !!(h && h.style.display !== 'none');
+  }, id);
+
+  console.log(`Browser: ${browserPath} (mobile viewport 390x844, no extension, GM shim)`);
+  console.log(`Userscript: ${path.relative(ROOT, USERSCRIPT)}`);
+
+  await step('mock X click (new tab) -> handle-hidden gate unlocks with remembered GM URL', async () => {
+    clearStore();
+    const page = await context.newPage();
+    await page.goto('https://x.com/tifeoxweb/status/1111111111111111111');
+    const [gate] = await Promise.all([context.waitForEvent('page'), page.click('#ext-handle-hidden')]);
+    await gate.waitForURL('**/gate-handle-hidden.html');
+    await gate.waitForSelector('#s3:not(.hidden)', { timeout: 10000 });
+    assert.equal(await gate.inputValue('#link'), 'https://x.com/tifeoxweb/status/1111111111111111111');
+    await gate.close();
+    await page.close();
+  });
+
+  await step('mock X click (same tab) -> 3-step gate unlocks', async () => {
+    clearStore();
+    const page = await context.newPage();
+    await page.goto('https://x.com/tifeoxweb/status/1111111111111111111');
+    await page.click('#ext-same');
+    await page.waitForURL(base + '/gate-3step.html');
+    await page.waitForSelector('#s3:not(.hidden)', { timeout: 10000 });
+    assert.equal(await page.inputValue('#link'), 'https://x.com/tifeoxweb/status/1111111111111111111');
+    await page.close();
+  });
+
+  await step('gate opened directly (no X click) -> handle derived from page unlocks', async () => {
+    clearStore();
+    const page = await context.newPage();
+    await page.goto(base + '/gate-3step.html');
+    await page.waitForSelector('#s3:not(.hidden)', { timeout: 10000 });
+    assert.equal(await page.inputValue('#link'), 'https://x.com/tifeoxweb/status/1');
+    assert.equal(await visibleHost(page, 'xgate-bypass-host'), false);
+    await page.close();
+  });
+
+  await step('follow-gated multi-step gate: follow step neutralized without opening X', async () => {
+    clearStore();
+    const pagesBefore = context.pages().length;
+    const page = await context.newPage();
+    await page.goto(base + '/gate-follow.html');
+    await page.waitForSelector('#s3:not(.hidden)', { timeout: 12000 });
+    assert.equal(context.pages().length, pagesBefore + 1);
+    assert.equal(await page.inputValue('#link'), 'https://x.com/fxtrader/status/1');
+    await page.close();
+  });
+
+  await step('simple gate auto unlocks and redirects', async () => {
+    clearStore();
+    const page = await context.newPage();
+    await page.goto(base + '/gate-simple.html');
+    await page.waitForURL('**/unlocked.html', { timeout: 10000 });
+    assert.equal((await page.textContent('#unlocked')).trim(), 'UNLOCKED OK');
+    await page.close();
+  });
+
+  await step('ordinary page (login / newsletter / search) is left untouched', async () => {
+    clearStore();
+    const page = await context.newPage();
+    await page.goto(base + '/normal-form.html');
+    await page.waitForTimeout(1300);
+    assert.equal(await page.inputValue('#email'), '');
+    assert.equal(await page.inputValue('#password'), '');
+    assert.equal(await page.evaluate(() => document.querySelectorAll('#xgate-bypass-host').length), 0);
+    await page.close();
+  });
+
+  await step('opaque gate -> mobile manual panel fits viewport -> user link unlocks', async () => {
+    clearStore();
+    const page = await context.newPage();
+    await page.goto(base + '/gate-opaque.html');
+    await page.waitForFunction(() => {
+      const h = document.getElementById('xgate-bypass-host');
+      return !!(h && h.style.display !== 'none');
+    }, null, { timeout: 15000 });
+    const rect = await page.evaluate(() => {
+      const h = document.getElementById('xgate-bypass-host');
+      const r = h.getBoundingClientRect();
+      return { left: r.left, right: r.right, width: window.innerWidth };
+    });
+    assert.ok(rect.left >= 0 && rect.right <= rect.width + 1, JSON.stringify(rect));
+    await page.locator('#xgate-bypass-host input').fill('https://x.com/tifeoxweb/status/4242424242424242424');
+    await page.locator('#xgate-bypass-host button.primary').click();
+    await page.waitForSelector('#s3:not(.hidden)', { timeout: 10000 });
+    assert.equal(await visibleHost(page, 'xgate-bypass-host'), false);
+    await page.close();
+  });
+
+  await step('site rule stored in GM storage redirects the gate domain', async () => {
+    clearStore();
+    gmStore.set('xgb:rules', [{ domain: '127.0.0.1', target: base + '/unlocked.html', enabled: true }]);
+    const page = await context.newPage();
+    await page.goto(base + '/gate-simple.html').catch(() => {});
+    await page.waitForURL('**/unlocked.html', { timeout: 10000 });
+    assert.equal((await page.textContent('#unlocked')).trim(), 'UNLOCKED OK');
+    await page.close();
+    clearStore();
+  });
+
+  await step('menu command opens mobile settings panel; rule add/delete works', async () => {
+    clearStore();
+    const page = await context.newPage();
+    await page.goto(base + '/normal-form.html');
+    await page.evaluate(() => {
+      const m = (window.__xgbMenus || []).find((x) => /설정/.test(x.name));
+      if (m) m.fn();
+    });
+    await page.waitForFunction(() => {
+      const h = document.getElementById('xgate-bypass-settings');
+      return !!(h && h.style.display !== 'none');
+    }, null, { timeout: 5000 });
+    const rect = await page.evaluate(() => {
+      const h = document.getElementById('xgate-bypass-settings');
+      const r = h.getBoundingClientRect();
+      return { left: r.left, right: r.right, width: window.innerWidth };
+    });
+    assert.ok(rect.left >= 0 && rect.right <= rect.width + 1, JSON.stringify(rect));
+    await page.locator('#xgate-bypass-settings input[type="text"]').fill('whatshouldipost.net');
+    await page.locator('#xgate-bypass-settings input[type="url"]').fill('https://endless.app/radar');
+    await page.locator('#xgate-bypass-settings button.primary').click();
+    const rowText = await page.locator('#xgate-bypass-settings .row').first().innerText();
+    assert.ok(rowText.includes('whatshouldipost.net') && rowText.includes('https://endless.app/radar'), rowText);
+    assert.equal(Array.isArray(gmStore.get('xgb:rules')) && gmStore.get('xgb:rules').length, 1);
+    await page.locator('#xgate-bypass-settings .row .del').first().click();
+    assert.equal(await page.locator('#xgate-bypass-settings .row').count(), 0);
+    await page.close();
+  });
+
+  if (LIVE) {
+    await step('LIVE whatshouldipost.net directly (userscript)', async () => {
+      clearStore();
+      const page = await context.newPage();
+      try {
+        await page.goto('https://whatshouldipost.net/', { waitUntil: 'domcontentloaded' }).catch(() => {});
+        await page.waitForURL(/endless\.app\/radar/, { timeout: 25000 });
+        return page.url();
+      } finally { await page.close().catch(() => {}); }
+    });
+
+    await step('LIVE willow-ember-vk7ub.deed.page directly (userscript)', async () => {
+      clearStore();
+      const page = await context.newPage();
+      try {
+        await page.goto('https://willow-ember-vk7ub.deed.page/', { waitUntil: 'domcontentloaded' });
+        await page.waitForSelector('#s3:not(.hidden)', { timeout: 25000 });
+        assert.equal(await page.getAttribute('#go', 'href'), 'https://venice.ai');
+        assert.equal(await page.inputValue('#link'), 'https://x.com/tifeoxweb/status/1');
+        return 'unlocked';
+      } finally { await page.close().catch(() => {}); }
+    });
+
+    await step('LIVE genius-remote-jobs.surge.sh directly (userscript, follow neutralized)', async () => {
+      clearStore();
+      const page = await context.newPage();
+      try {
+        await page.goto('https://genius-remote-jobs.surge.sh/', { waitUntil: 'domcontentloaded' });
+        await page.waitForSelector('#s3:not(.hidden)', { timeout: 25000 });
+        assert.equal(await page.inputValue('#link'), 'https://x.com/geniusDZN/status/1');
+        assert.equal(await page.getAttribute('#open', 'href'), 'https://remotejobsrightnow.com/');
+        return 'unlocked';
+      } finally { await page.close().catch(() => {}); }
+    });
+
+    await step('LIVE free-remote-jobs-right-now.deed.page directly (userscript, follow neutralized)', async () => {
+      clearStore();
+      const page = await context.newPage();
+      try {
+        await page.goto('https://free-remote-jobs-right-now.deed.page/', { waitUntil: 'domcontentloaded' });
+        await page.waitForFunction(() => {
+          const t3 = document.getElementById('t3');
+          return !!(t3 && /unlocked/i.test(t3.textContent));
+        }, null, { timeout: 25000 });
+        assert.equal(await page.getAttribute('#go', 'href'), 'https://remotejobsrightnow.com/');
+        assert.equal(await page.locator('.step.locked').count(), 0);
+        return 'unlocked';
+      } finally { await page.close().catch(() => {}); }
+    });
+
+    await step('LIVE job-sites-drop.deed.page directly (userscript, follow neutralized -> list)', async () => {
+      clearStore();
+      const page = await context.newPage();
+      try {
+        await page.goto('https://job-sites-drop.deed.page/', { waitUntil: 'domcontentloaded' });
+        await page.waitForSelector('#list:not(.hidden)', { timeout: 25000 });
+        assert.equal(await page.locator('#list a.open').count(), 5);
+        return 'list with 5 links';
+      } finally { await page.close().catch(() => {}); }
+    });
+
+    await step('LIVE genius-remote-jobs.surge.sh from X click (wrong handle -> derived fallback)', async () => {
+      clearStore();
+      const page = await context.newPage();
+      await page.goto('https://x.com/tifeoxweb/status/1111111111111111111');
+      const [gate] = await Promise.all([context.waitForEvent('page'), page.click('#ext-live-genius')]);
+      try {
+        await gate.waitForSelector('#s3:not(.hidden)', { timeout: 30000 });
+        assert.equal(await gate.inputValue('#link'), 'https://x.com/geniusDZN/status/1');
+        return 'unlocked via derived handle';
+      } finally {
+        await gate.close().catch(() => {});
+        await page.close().catch(() => {});
+      }
+    });
+  } else {
+    console.log('SKIP  live-site checks (set LIVE=1 to run the real sites)');
+  }
+} catch (e) {
+  console.log('FATAL ' + String((e && e.stack) || e));
+  results.push({ name: 'fatal', ok: false });
+} finally {
+  if (context) await context.close().catch(() => {});
+  server.close();
+  try { fs.rmSync(userDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch (e) { /* ignore */ }
+}
+
+const failed = results.filter((r) => !r.ok).length;
+console.log(`\n${results.length - failed}/${results.length} steps passed`);
+process.exit(failed ? 1 : 0);
