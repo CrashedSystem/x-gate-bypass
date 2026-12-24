@@ -142,6 +142,12 @@ E2E는 Playwright 번들 Chromium(`%LOCALAPPDATA%\ms-playwright\chromium-*\chrom
 - 사이트별 직행 규칙은 페이지 로드 시점에 적용됩니다. 규칙을 추가한 뒤 이미 열려 있던 탭은 새로고침이 필요합니다.
 - X의 DOM 구조가 바뀌면 `x-capture.js` 의 게시물 URL 추출이 약해질 수 있습니다. 이 경우에도 페이지에서 유도한 링크·수동 패널·직행 규칙은 계속 동작합니다.
 
+## 유지보수 / 인수인계
+
+- [docs/HANDOVER.md](docs/HANDOVER.md) — 구조, 동작 흐름, 게이트 판별 규칙, 테스트 방법, 새 게이트 추가 레시피, 배포 절차, 알려진 한계
+
+새 게이트 제보는 GitHub Issues의 "새 게이트 신고" 템플릿을 사용하세요.
+
 ## 권한과 개인정보
 
 - `storage`: 설정·사이트 규칙·탭별 임시 상태 저장

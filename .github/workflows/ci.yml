@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  unit-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Validate manifest / package version match
+        run: |
+          node -e "JSON.parse(require('fs').readFileSync('manifest.json','utf8')); JSON.parse(require('fs').readFileSync('package.json','utf8'));"
+          node -e "const m=require('./manifest.json'), p=require('./package.json'); if (m.version !== p.version) { console.error('version mismatch:', m.version, p.version); process.exit(1); } console.log('version', m.version);"
+
+      - name: Syntax check
+        run: |
+          for f in src/core/*.js src/content/*.js src/userscript/main.js src/background.js src/popup/popup.js src/options/options.js; do
+            node --check "$f"
+          done
+          node --check dist/x-gate-bypass.user.js
+
+      - name: Unit tests
+        run: node --test tests/core.test.js
+
+      - name: Userscript build is committed and up to date
+        run: |
+          node tools/build-userscript.mjs
+          git diff --exit-code -- dist/x-gate-bypass.user.js

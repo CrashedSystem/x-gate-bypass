@@ -1,0 +1,45 @@
+name: 새 게이트 신고
+description: 동작하지 않거나 새로 등장한 copy-link 게이트 URL을 제보합니다.
+title: "[gate] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        비밀번호·토큰·개인정보가 담긴 링크는 올리지 마세요. 공개된 게이트 URL만 적어주세요.
+  - type: input
+    id: url
+    attributes:
+      label: 게이트 URL
+      placeholder: https://...
+    validations:
+      required: true
+  - type: dropdown
+    id: client
+    attributes:
+      label: 사용 환경
+      options:
+        - 확장 (PC Chrome / Chromium)
+        - 유저스크립트 (Tampermonkey / Violentmonkey)
+        - 둘 다
+      default: 0
+  - type: dropdown
+    id: x_source
+    attributes:
+      label: 게이트를 연 경로
+      options:
+        - X 게시물에서 링크 클릭 (같은 탭 / 새 탭)
+        - 주소를 직접 입력
+        - X 앱에서 외부 브라우저로 열기
+      default: 0
+  - type: textarea
+    id: steps
+    attributes:
+      label: 페이지에서 보이는 단계와 기대 동작
+      description: 예) "게시물 링크 입력 → 팔로우 버튼 → 10초 대기 → continue → 링크 해제. 링크 입력에서 멈춤"
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 실제로 일어난 일
+      description: 멈춘 단계, 표시된 패널/토스트 문구, 콘솔 오류 등
