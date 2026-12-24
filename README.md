@@ -8,7 +8,9 @@ X 게시물의 외부 링크를 눌렀을 때 뜨는 **copy-link 게이트**("�
 
 사람 대신 자동으로 채워 넣고 페이지 자신의 잠금 해제 동작을 실행합니다. "팔로우하고 돌아오면 잠금 해제" 단계는 **실제 X 팔로우나 새 탭 열기 없이** 페이지의 로컬 클릭 상태만 충족시켜 통과합니다(정적 페이지는 팔로우 여부를 실제로 검증하지 못하므로).
 
-## 설치
+## 설치 (PC 확장 프로그램)
+
+저장소: `https://github.com/CrashedSystem/x-gate-bypass` (클론: `git clone https://github.com/CrashedSystem/x-gate-bypass.git`)
 
 1. Chrome(또는 Edge/Chromium)에서 `chrome://extensions` 를 엽니다.
 2. 오른쪽 위 **개발자 모드**를 켭니다.
@@ -18,6 +20,12 @@ X 게시물의 외부 링크를 눌렀을 때 뜨는 **copy-link 게이트**("�
 > 참고: Chrome 137+ 정식 빌드는 명령줄 `--load-extension` 플래그를 막았습니다. `chrome://extensions` 화면에서 직접 로드하거나, 자동 테스트처럼 플래그가 필요한 경우 Playwright 번들 Chromium을 사용하세요.
 
 ## 모바일에서 쓰기 (유저스크립트)
+
+**바로 설치할 주소**
+- 유저스크립트: `https://raw.githubusercontent.com/CrashedSystem/x-gate-bypass/main/dist/x-gate-bypass.user.js`
+- 저장소: `https://github.com/CrashedSystem/x-gate-bypass`
+
+휴대폰 브라우저에서 위 유저스크립트 주소를 열면 Tampermonkey/Violentmonkey 설치 화면이 뜹니다. 또는 매니저 대시보드 → 유틸리티 → **URL에서 설치(Install from URL)** 에 주소를 붙여넣어도 됩니다. (설치 후 스크립트가 갱신되면 매니저가 자동 업데이트합니다.)
 
 `dist/x-gate-bypass.user.js` 하나로 Android·iOS 모바일 브라우저에서 동작합니다. 코어(`rules.js`, `detector.js`)를 그대로 재사용하고, 팝업/옵션 대신 **유저스크립트 메뉴 명령 + 모바일 폭에 맞춘 설정 패널**(자동 우회 On/Off, 사이트별 직행 규칙, 기억된 게시물 지우기)을 제공합니다.
 
