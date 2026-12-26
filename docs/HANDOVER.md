@@ -56,12 +56,13 @@ tests/
   core.test.js               node:test 단위 테스트 (현재 28개, 음성 코퍼스 10종 포함)
   e2e.mjs                    확장 로드 E2E (로컬 12단계, LIVE=1 시 25단계)
   e2e-userscript.mjs         유저스크립트 E2E, 모바일 뷰포트 390×844 (로컬 11단계, LIVE=1 시 19단계)
+  qa-playwright.mjs          QA 체크리스트 자동화 6단계(팝업 수동 저장/다시 실행/On-Off, 옵션 규칙 UI, 모바일 메뉴·설정 패널)
   fixtures/                  게이트/비게이트/모의 X 게시물 HTML 픽스처 (omimi·freedom 재현 포함)
 docs/HANDOVER.md             이 문서
 docs/QA-CHECKLIST.md         실기기(PC Chrome/Android/iOS) 수동 인수 테스트 체크리스트
 CHANGELOG.md                 버전별 변경 기록
 CONTRIBUTING.md              기여/수정 절차 요약
-.github/workflows/ci.yml     CI: audit+단위+빌드 최신성, E2E(ubuntu Chromium으로 로컬 2종 실행)
+.github/workflows/ci.yml     CI: audit+단위+빌드 최신성, E2E(ubuntu Chromium으로 로컬 E2E 2종 + QA 자동화 실행)
 ```
 
 레이어는 세 가지입니다.
@@ -196,6 +197,9 @@ node tests/e2e-userscript.mjs      # 로컬 11단계
 # 실제 사이트 포함 (네트워크 필요)
 $env:LIVE='1'; node tests/e2e.mjs            # 25단계 (로컬 12 + LIVE 13)
 $env:LIVE='1'; node tests/e2e-userscript.mjs # 19단계 (로컬 11 + LIVE 8)
+
+# QA 체크리스트 자동화 (팝업을 탭으로 열어 ?tabId=<id>로 대상 탭 지정, 옵션 UI, 모바일 메뉴/설정 패널)
+node tests/qa-playwright.mjs                 # 6단계
 ```
 
 - 의존성 설치(최초 1회): `npm install --no-save playwright-core` 후 `npx -y playwright@latest install chromium`.
@@ -205,8 +209,8 @@ $env:LIVE='1'; node tests/e2e-userscript.mjs # 19단계 (로컬 11 + LIVE 8)
 - 유저스크립트 E2E는 `context.addInitScript`로 GM shim(`GM_getValue`/`GM_setValue`가 동기 XHR로 `https://gm.xgate.test` 라우트 저장소에 붙음, `GM_registerMenuCommand`는 `window.__xgbMenus`에 저장) + `dist` 스크립트를 주입합니다.
 - 오프라인 픽스처: `gate-simple`, `gate-3step`, `gate-follow`, `gate-omimi`(타이머 1.4초로 단축), `gate-freedom`(5단계 위저드), `gate-handle-hidden`, `gate-opaque`, `normal-form`.
 - 테스트 간 상태 격리: 확장은 `chrome.storage.session.clear()`, `job-sites-drop`의 `localStorage`는 CDP `Storage.clearDataForOrigin`, 유저스크립트는 `gmStore.clear()`. `gate-freedom.html?reset=1`은 픽스처 자체 저장 키(`rn-fixture`)를 초기화합니다.
-- GitHub Actions: `unit-static-build`(버전 일치, 문법, 단위, audit, dist 최신성) + `e2e`(ubuntu, Playwright Chromium 설치 후 로컬 E2E 2종). LIVE 테스트는 CI에 넣지 않습니다(외부 사이트 변동성).
-- 실제 폰의 Tampermonkey/Violentmonkey·PC Chrome UI 수동 검증은 자동화되어 있지 않으며 [docs/QA-CHECKLIST.md](QA-CHECKLIST.md)로 수행합니다.
+- GitHub Actions: `unit-static-build`(버전 일치, 문법, 단위, audit, dist 최신성) + `e2e`(ubuntu, Playwright Chromium 설치 후 로컬 E2E 2종 + `tests/qa-playwright.mjs`). LIVE 테스트는 CI에 넣지 않습니다(외부 사이트 변동성).
+- [docs/QA-CHECKLIST.md](QA-CHECKLIST.md)의 항목 중 실제 매니저 샌드박스·실제 휴대폰·실제 X 로그인 세션 외의 것은 모두 Playwright로 자동화되어 있습니다(팝업 UI는 `chrome-extension://<id>/src/popup/popup.html?tabId=<탭ID>` 훅으로 실제 툴바 팝업과 같은 스크립트를 구동). 픽스처 서버는 `tests/lib.mjs`의 `createFixtureServer()`를 E2E/QA가 공유합니다.
 
 ---
 

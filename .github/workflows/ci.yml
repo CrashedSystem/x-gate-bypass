@@ -62,3 +62,6 @@ jobs:
 
       - name: E2E - userscript (mobile viewport, GM shim)
         run: node tests/e2e-userscript.mjs
+
+      - name: QA checklist automation (popup, options, mobile settings/menu)
+        run: node tests/qa-playwright.mjs

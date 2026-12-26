@@ -4,11 +4,34 @@
  * Works on Windows, Linux and macOS (local runs + GitHub Actions ubuntu-latest).
  */
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
+
+// Minimal static server for tests/fixtures (no directory traversal; '/' serves unlocked.html).
+export function createFixtureServer(fixturesDir) {
+  const root = path.resolve(fixturesDir);
+  return new Promise((resolve) => {
+    const server = http.createServer((req, res) => {
+      let pathname;
+      try { pathname = decodeURIComponent(new URL(req.url, 'http://x').pathname); }
+      catch (e) { res.writeHead(400); res.end('bad request'); return; }
+      const rel = pathname === '/' ? 'unlocked.html' : pathname.replace(/^\/+/, '');
+      const file = path.resolve(root, rel);
+      if (!file.startsWith(root + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
+        res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
+        res.end('not found');
+        return;
+      }
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+      fs.createReadStream(file).pipe(res);
+    });
+    server.listen(0, () => resolve({ server, port: server.address().port }));
+  });
+}
 
 export function loadPlaywright() {
   const appData = process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming');

@@ -3,41 +3,17 @@
  * Loads the unpacked extension into Chrome, serves local gate fixtures, mocks an X post page with
  * request routing, and walks the real user flows. Run: node tests/e2e.mjs   (add LIVE=1 for live sites)
  */
-import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
-import { loadPlaywright, findBrowser } from './lib.mjs';
+import { loadPlaywright, findBrowser, createFixtureServer } from './lib.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURES = path.join(__dirname, 'fixtures');
 const ROOT = path.resolve(__dirname, '..');
 const LIVE = process.env.LIVE === '1';
-
-function startServer() {
-  return new Promise((resolve) => {
-    const server = http.createServer((req, res) => {
-      let pathname;
-      try { pathname = decodeURIComponent(new URL(req.url, 'http://x').pathname); }
-      catch (e) { res.writeHead(400); res.end('bad request'); return; }
-      const rel = pathname === '/' ? 'unlocked.html' : pathname.replace(/^\/+/, '');
-      const file = path.resolve(FIXTURES, rel);
-      if (!file.startsWith(FIXTURES + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
-        res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
-        res.end('not found');
-        return;
-      }
-      res.writeHead(200, {
-        'content-type': 'text/html; charset=utf-8',
-        'cache-control': 'no-store'
-      });
-      fs.createReadStream(file).pipe(res);
-    });
-    server.listen(0, () => resolve({ server, port: server.address().port }));
-  });
-}
 
 const results = [];
 async function step(name, fn) {
@@ -53,7 +29,7 @@ async function step(name, fn) {
   }
 }
 
-const { server, port } = await startServer();
+const { server, port } = await createFixtureServer(FIXTURES);
 const base = `http://127.0.0.1:${port}`;
 const baseLocal = `http://localhost:${port}`;
 const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'xgate-e2e-'));

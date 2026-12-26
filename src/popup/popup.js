@@ -42,8 +42,16 @@
   }
 
   async function main() {
-    const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
-    const tab = tabs && tabs[0];
+    // Optional ?tabId=<id> lets automated QA (tests/qa-playwright.mjs) drive the popup for a specific tab.
+    // The real toolbar popup URL carries no query string, so normal behavior is unchanged.
+    const override = new URLSearchParams(location.search).get('tabId');
+    let tab = null;
+    if (override && /^\d+$/.test(override)) {
+      tab = { id: Number(override), url: '' };
+    } else {
+      const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+      tab = tabs && tabs[0];
+    }
     const tabId = tab && typeof tab.id === 'number' ? tab.id : null;
 
     const stored = await chrome.storage.local.get({ enabled: true });

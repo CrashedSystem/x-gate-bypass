@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "X Gate Bypass",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "X 게시물 링크를 복사해 붙여넣어야 열리는 copy-link 게이트 페이지에 원본 게시물 링크를 자동으로 채워 넣습니다.",
   "permissions": ["storage", "webNavigation"],
   "host_permissions": ["<all_urls>"],

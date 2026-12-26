@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         X Gate Bypass
 // @namespace    x-gate-bypass
-// @version      1.2.0
+// @version      1.2.1
 // @description  X 게시물 링크를 복사해 붙여넣어야 열리는 copy-link 게이트에 링크를 자동으로 채우고, 가짜 팔로우 단계를 무력화합니다.
 // @author       local
 // @match        http://*/*

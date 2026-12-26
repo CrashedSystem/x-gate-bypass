@@ -6,6 +6,26 @@
 - 테스트 일자 / 기기 / OS / 브라우저 버전:
 - 결과 요약: PASS ___ / FAIL ___ / SKIP ___
 
+## 자동화 범위 (Playwright, CI 포함)
+
+사람이 해야 하는 것은 **실제 매니저 샌드박스·실제 휴대폰·실제 X 로그인 세션**이 필요한 항목뿐입니다. 나머지는 아래 스크립트가 매 실행마다 검증합니다.
+
+| 체크리스트 | 자동화 | 실행/파일 |
+|---|---|---|
+| A1(로드·서비스 워커 활성), A2~A5(실제 게이트 7곳), A7(일반 페이지 미개입), A10(수동 패널), B3에 준하는 로컬 픽스처 전 흐름 | 자동 | `tests/e2e.mjs` (+`LIVE=1`), `tests/e2e-userscript.mjs` (+`LIVE=1`) |
+| A8 팝업: 상태 표시, 수동 원본 링크 저장→해제, 통과 완료 상태·다시 실행, On/Off(Off 시 미개입·패널 없음 / On 시 해제) | 자동 | `tests/qa-playwright.mjs` QA-E1~E3 |
+| A9 옵션: 규칙 추가 → 실제 리다이렉트 → 삭제 (UI 경유) | 자동 | `tests/qa-playwright.mjs` QA-E4 |
+| B5 모바일 폭 패널, B6 메뉴/설정 패널(토글 Off→On 즉시 해제, 규칙 추가→즉시 이동→삭제) | 자동(모바일 뷰포트 390×844 + GM shim) | `tests/qa-playwright.mjs` QA-U1~U2, `tests/e2e-userscript.mjs` |
+| A6 실제 X 로그인 세션에서 클릭, B1~B4·B7 실제 Android 브라우저+실제 Tampermonkey/Violentmonkey, C1~C3 실제 iOS Orion | **수동** | 이 문서 아래 표 |
+
+```powershell
+node tests/e2e.mjs                      # 확장 로컬 12단계
+$env:LIVE='1'; node tests/e2e.mjs       # 확장 실제 사이트 포함 25단계
+node tests/e2e-userscript.mjs           # 유저스크립트 로컬 11단계 (모바일 뷰포트)
+$env:LIVE='1'; node tests/e2e-userscript.mjs  # 유저스크립트 실제 사이트 포함 19단계
+node tests/qa-playwright.mjs            # 수동 체크리스트 자동화 6단계 (팝업/옵션/모바일 설정/메뉴)
+```
+
 ## A. PC — Chrome 확장 (압축해제 로드)
 
 사전: `chrome://extensions` → 개발자 모드 → 압축해제된 확장 프로그램 로드 → 저장소 루트 선택.

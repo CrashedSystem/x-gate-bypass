@@ -196,9 +196,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
 
   if (msg.type === 'get-source') {
-    const tabId = sender.tab && typeof sender.tab.id === 'number'
-      ? sender.tab.id
-      : (typeof msg.tabId === 'number' ? msg.tabId : null);
+    // Extension pages (popup / QA tabs) pass an explicit tabId; content scripts omit it and use sender.tab.
+    const tabId = typeof msg.tabId === 'number'
+      ? msg.tabId
+      : (sender.tab && typeof sender.tab.id === 'number' ? sender.tab.id : null);
     const tabUrl = sender.tab && sender.tab.url
       ? sender.tab.url
       : (typeof msg.tabUrl === 'string' ? msg.tabUrl : '');
@@ -212,9 +213,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
 
   if (msg.type === 'set-source') {
-    const tabId = sender.tab && typeof sender.tab.id === 'number'
-      ? sender.tab.id
-      : (typeof msg.tabId === 'number' ? msg.tabId : null);
+    const tabId = typeof msg.tabId === 'number'
+      ? msg.tabId
+      : (sender.tab && typeof sender.tab.id === 'number' ? sender.tab.id : null);
     (async () => {
       if (tabId == null) return { ok: false, error: 'no-tab' };
       const postUrl = XG.canonicalPostUrl(msg.postUrl);
@@ -251,9 +252,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
 
   if (msg.type === 'clear-source') {
-    const tabId = sender.tab && typeof sender.tab.id === 'number'
-      ? sender.tab.id
-      : (typeof msg.tabId === 'number' ? msg.tabId : null);
+    const tabId = typeof msg.tabId === 'number'
+      ? msg.tabId
+      : (sender.tab && typeof sender.tab.id === 'number' ? sender.tab.id : null);
     (async () => {
       if (tabId == null) return { ok: false };
       await clearTabSource(tabId);

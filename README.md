@@ -95,10 +95,11 @@ src/userscript/main.js     유저스크립트 어댑터 (GM 저장소, X 클릭 
 tools/build-userscript.mjs rules.js + detector.js + engine.js + 어댑터 -> dist/x-gate-bypass.user.js 빌드
 tools/audit.mjs            정적 품질 게이트(네트워크/동적 코드/innerHTML 금지, 메타데이터·버전·권한 검사)
 dist/x-gate-bypass.user.js 모바일/데스크톱용 단일 유저스크립트 (빌드 산출물, @updateURL 포함)
-tests/lib.mjs              E2E 공통 헬퍼(Playwright/Chromium 탐색)
+tests/lib.mjs              E2E/QA 공통 헬퍼(Playwright/Chromium 탐색, 픽스처 서버)
 tests/core.test.js         Node 내장 테스트 러너 단위 테스트 (음성 코퍼스 포함)
 tests/e2e.mjs              Playwright + 압축해제 확장 로드 E2E
 tests/e2e-userscript.mjs   Playwright(확장 없음, 모바일 뷰포트 390x844, GM shim) 유저스크립트 E2E
+tests/qa-playwright.mjs    QA 체크리스트 자동화(팝업 수동 링크·다시 실행·On/Off, 옵션 규칙 UI, 모바일 메뉴/설정 패널)
 tests/fixtures/*           게이트/비게이트/모의 X 게시물 HTML 픽스처 (omimi·freedom 재현 포함)
 docs/QA-CHECKLIST.md       실기기 수동 인수 테스트 체크리스트
 ```
@@ -120,9 +121,12 @@ $env:LIVE='1'; node tests/e2e.mjs
 node tools/build-userscript.mjs
 node tests/e2e-userscript.mjs
 $env:LIVE='1'; node tests/e2e-userscript.mjs
+
+# 4) QA 체크리스트 자동화 6단계 (팝업/옵션 UI, 모바일 메뉴·설정 패널)
+node tests/qa-playwright.mjs
 ```
 
-E2E 의존성은 `npm install --no-save playwright-core` 후 `npx -y playwright@latest install chromium`으로 준비합니다. Chromium 탐색은 `tests/lib.mjs`가 담당하며 Playwright 번들 Chromium을 우선 사용합니다(브랜드 Chrome 137+는 `--load-extension` 무시). 다른 브라우저는 `CHROME_PATH`로 지정하세요. GitHub Actions CI가 audit·단위·빌드 최신성 검사와 로컬 E2E 2종(확장·유저스크립트)을 실행합니다.
+E2E 의존성은 `npm install --no-save playwright-core` 후 `npx -y playwright@latest install chromium`으로 준비합니다. Chromium 탐색은 `tests/lib.mjs`가 담당하며 Playwright 번들 Chromium을 우선 사용합니다(브랜드 Chrome 137+는 `--load-extension` 무시). 다른 브라우저는 `CHROME_PATH`로 지정하세요. GitHub Actions CI가 audit·단위·빌드 최신성 검사와 로컬 E2E 2종(확장·유저스크립트), QA 자동화(`tests/qa-playwright.mjs`: 팝업·옵션·모바일 설정/메뉴)를 실행합니다.
 
 검증 항목:
 - 같은 탭 클릭 → 3단계 게이트 자동 해제

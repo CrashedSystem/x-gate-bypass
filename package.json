@@ -1,6 +1,6 @@
 {
   "name": "x-gate-bypass",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "private": true,
   "description": "Bypass client-side copy-link gates on X/Twitter links (Chrome MV3 extension + Tampermonkey/Violentmonkey userscript)",
   "license": "MIT",
@@ -9,6 +9,7 @@
     "test": "node --test tests/core.test.js",
     "build": "node tools/build-userscript.mjs",
     "e2e": "node tests/e2e.mjs",
-    "e2e:userscript": "node tests/e2e-userscript.mjs"
+    "e2e:userscript": "node tests/e2e-userscript.mjs",
+    "qa": "node tests/qa-playwright.mjs"
   }
 }

@@ -11,6 +11,7 @@
    node tools/build-userscript.mjs
    node tests/e2e.mjs            # 확장 로컬 12단계
    node tests/e2e-userscript.mjs # 유저스크립트 로컬 11단계 (모바일 뷰포트)
+   node tests/qa-playwright.mjs  # QA 체크리스트 자동화 6단계 (팝업/옵션/모바일 설정 패널)
    # 네트워크 가능하면 실제 사이트 포함
    $env:LIVE='1'; node tests/e2e.mjs
    $env:LIVE='1'; node tests/e2e-userscript.mjs

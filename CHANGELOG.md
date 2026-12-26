@@ -4,6 +4,22 @@
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-26
+
+### Added
+- Playwright 기반 QA 체크리스트 자동화 `tests/qa-playwright.mjs` (6단계, CI e2e job에 포함):
+  - 팝업: 수동 원본 링크 저장→단서 없는 게이트 해제, 통과 완료 상태·다시 실행, On/Off 토글(Off 시 게이트 미개입·패널 없음, On 시 해제)
+  - 옵션 페이지: 규칙 추가 → 실제 리다이렉트 → 삭제 (UI 경유)
+  - 유저스크립트(모바일 390×844): 메뉴 토글 Off/On(켜면 열려 있던 페이지 즉시 해제), 설정 패널 규칙 추가→즉시 이동→삭제
+- `chrome.action` 팝업을 자동화에서 구동할 수 있도록 `popup.html?tabId=<id>` QA 훅 추가(실제 툴바 팝업 URL에는 쿼리가 없어 평소 동작 불변).
+
+### Fixed
+- `background.js`의 `set-source`/`get-source`/`clear-source`가 명시적 `msg.tabId`를 우선 사용하도록 수정(팝업을 탭으로 열어 자동화할 때 `sender.tab` 때문에 대상 탭이 아닌 팝업 탭 상태가 바뀌던 문제).
+
+### Changed
+- 픽스처 정적 서버를 `tests/lib.mjs`의 `createFixtureServer()`로 통합(E2E·QA 공용).
+- `docs/QA-CHECKLIST.md`에 체크리스트 항목별 자동화 여부·스크립트 매핑 추가.
+
 ## [1.2.0] - 2026-12-26
 
 ### Changed
