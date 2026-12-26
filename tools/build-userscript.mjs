@@ -19,6 +19,8 @@ const metadata = `// ==UserScript==
 // @author       local
 // @match        http://*/*
 // @match        https://*/*
+// @updateURL    https://raw.githubusercontent.com/CrashedSystem/x-gate-bypass/main/dist/x-gate-bypass.user.js
+// @downloadURL  https://raw.githubusercontent.com/CrashedSystem/x-gate-bypass/main/dist/x-gate-bypass.user.js
 // @run-at       document-start
 // @noframes
 // @grant        GM_getValue
@@ -28,7 +30,7 @@ const metadata = `// ==UserScript==
 // ==/UserScript==
 `;
 
-const coreFiles = ['src/core/rules.js', 'src/core/detector.js'];
+const coreFiles = ['src/core/rules.js', 'src/core/detector.js', 'src/core/engine.js'];
 const parts = [metadata];
 for (const rel of coreFiles) {
   const file = path.join(ROOT, rel);

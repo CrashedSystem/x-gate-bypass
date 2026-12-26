@@ -209,7 +209,9 @@
       if (b.visible === false) continue;
       var text = [b.text, b.ariaLabel].filter(Boolean).join(' ');
       var href = String(b.href || '');
-      var isFollow = FOLLOW_TEXT_RE.test(text) && (/@/.test(text) || /\bon\s+(?:x|twitter)\b/i.test(text) || FOLLOW_INTENT_RE.test(href) || /x\.com|twitter\.com/i.test(href));
+      // "next: follow @someone" is an advance button for the next step, not a follow control itself.
+      var isAdvanceLabel = /^\s*(?:next|continue|proceed)\b|^\s*(?:다음|계속)/i.test(text);
+      var isFollow = !isAdvanceLabel && FOLLOW_TEXT_RE.test(text) && (/@/.test(text) || /\bon\s+(?:x|twitter)\b/i.test(text) || FOLLOW_INTENT_RE.test(href) || /x\.com|twitter\.com/i.test(href));
       if (isFollow) {
         // Prefer a real anchor pointing at the follow intent over a JS button that calls window.open().
         var fscore = 0;
@@ -221,7 +223,7 @@
       // Prefer an explicit "unlock" control over leftover "continue/next" buttons from finished steps.
       var score = 0;
       if (UNLOCK_STRONG_RE.test(text)) score += 4;
-      else if (UNLOCK_WEAK_RE.test(text) && !WEAK_UNLOCK_NEGATIVE_RE.test(text)) score += 1;
+      else if (UNLOCK_WEAK_RE.test(text) && (isAdvanceLabel || !WEAK_UNLOCK_NEGATIVE_RE.test(text))) score += 1;
       if (score <= 0) continue;
       if (b.disabled) score -= 2;
       if (score > unlockScore) { unlockScore = score; unlock = b; }

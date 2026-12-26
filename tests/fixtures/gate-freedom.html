@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Reboot Nation Unlock (fixture) | @Extin_69</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #fff; color: #2d303a; font-family: system-ui, sans-serif; padding: 28px 16px; }
+  main { max-width: 520px; margin: auto; }
+  .card { background: #f6f8fc; border: 1px solid #d9dfe9; border-radius: 24px; padding: 24px; }
+  .bars { display: flex; gap: 8px; margin-bottom: 20px; }
+  .bars i { flex: 1; height: 5px; border-radius: 9px; background: #d9dfe9; }
+  .bars i.on { background: #3b648f; }
+  .top { display: flex; justify-content: space-between; color: #50545f; font-weight: 800; margin-bottom: 10px; }
+  h1 { font-size: 34px; margin: 0 0 8px; }
+  h2 { font-size: 26px; margin: 0 0 10px; }
+  p { color: #50545f; margin: 0 0 12px; line-height: 1.45; }
+  .row { display: flex; gap: 8px; }
+  input { flex: 1; min-width: 0; padding: 13px; border: 1px solid #d9dfe9; border-radius: 14px; background: #fff; font: inherit; }
+  button, .btn { display: inline-block; font: inherit; font-weight: 800; border: 0; border-radius: 99px; padding: 14px 22px; background: #2d303a; color: #fff; cursor: pointer; text-decoration: none; text-align: center; }
+  .blue { background: #3b648f; }
+  .btn.off { opacity: .35; cursor: not-allowed; }
+  .note { min-height: 20px; font-size: 13px; margin: 10px 0 0; }
+  .note.ok { color: #1d6644; }
+  .note.bad { color: #9c2f28; }
+  .nav { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; }
+  .nav button.dim { opacity: .35; }
+  #go { display: block; width: 100%; margin-top: 14px; padding: 22px 16px; font-size: 1.5rem; font-weight: 900; border-radius: 22px; }
+  #uid { width: 100%; margin: 8px 0; padding: 14px; border: 1px solid #d9dfe9; border-radius: 14px; background: #fff; font: inherit; }
+  #submituid { width: 100%; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <div class="card">
+    <div class="top"><span>How it works</span><span id="pos">1 / 5</span></div>
+    <div class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+
+    <div class="step">
+      <h2>Paste a post link</h2>
+      <p>Copy the link of a post on X.</p>
+      <div class="row">
+        <input id="url" type="url" aria-label="X post link" placeholder="https://x.com/Extin_69/status/…" autocomplete="off" spellcheck="false">
+        <button id="paste" type="button" class="blue">Paste</button>
+      </div>
+      <p class="note" id="n0" role="status"></p>
+    </div>
+
+    <div class="step" hidden>
+      <h2>Open your account</h2>
+      <p>Register on the site to create your account.</p>
+      <a class="btn blue" id="reg" href="https://r1iqpj.life/casino/list?open=register&amp;p=hkne" target="_blank" rel="noopener">Register now</a>
+      <p class="note" id="n1" role="status"></p>
+    </div>
+
+    <div class="step" hidden>
+      <h2>Submit your UID</h2>
+      <p>After registering, copy your UID and paste it below.</p>
+      <input id="uid" type="text" placeholder="Paste your UID" aria-label="UID" autocomplete="off">
+      <button id="submituid" type="button" class="blue">Submit UID</button>
+      <p class="note" id="n2" role="status"></p>
+    </div>
+
+    <div class="step" hidden>
+      <h2>Follow @Extin_69</h2>
+      <p>Follow on X, then come back to this page.</p>
+      <a class="btn blue" id="follow" href="https://x.com/Extin_69" target="_blank" rel="noopener">Follow on X</a>
+      <p class="note" id="nt" role="status"></p>
+    </div>
+
+    <div class="step" hidden>
+      <h2>Main link</h2>
+      <p id="n4" role="status">Complete all steps to unlock.</p>
+      <a class="btn blue off" id="go" target="_blank" rel="noopener" aria-disabled="true">Open</a>
+    </div>
+
+    <div class="nav">
+      <button id="back" type="button">← Back</button>
+      <span id="dots" aria-hidden="true"></span>
+      <button id="next" type="button">Next →</button>
+    </div>
+    <p id="count"></p>
+  </div>
+</main>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var KEY = 'rn-fixture';
+  var re = /^(https?:\/\/)?(www\.|mobile\.)?(x|twitter)\.com\/(?:\w+\/){1,2}status\/\d+([\/?#]\S*)?$/i;
+  var a = false, b = false, c = false, d = false, e = false;
+  var regTime = 0;
+  var i = 0;
+
+  function say(el, text, cls) { if (!el) return; el.textContent = text; el.className = 'note ' + (cls || ''); }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify({ a: a, b: b, c: c, d: d, e: e, i: i, url: $('url').value })); } catch (err) { /* ignore */ } }
+  function load() {
+    try {
+      var s = JSON.parse(localStorage.getItem(KEY) || '{}');
+      a = !!s.a; b = !!s.b; c = !!s.c; d = !!s.d; e = !!s.e;
+      i = Math.max(0, Math.min(4, s.i || 0));
+      if ($('url') && s.url) $('url').value = s.url;
+    } catch (err) { /* ignore */ }
+  }
+  function update() {
+    var open = a && b && c && d && e;
+    var go = $('go');
+    go.classList.toggle('off', !open);
+    go.setAttribute('aria-disabled', String(!open));
+    if (open) { go.href = 'https://example.com/reward'; go.classList.remove('off'); go.removeAttribute('aria-disabled'); say($('n4'), 'Unlocked. Tap Open.', 'ok'); }
+    else { go.removeAttribute('href'); say($('n4'), 'Complete all steps to unlock.', ''); }
+    ['l1', 'l2', 'l3', 'l4', 'l5'].forEach(function (id, n) { var el = $(id); if (el) el.classList.toggle('done', [a, b, c, d, open][n]); });
+    $('count').textContent = (a + b + c + d + e) + ' of 5 steps done';
+    gate(); save();
+  }
+  function show() {
+    document.querySelectorAll('.step').forEach(function (el, n) { el.hidden = n !== i; });
+    document.querySelectorAll('.bars i').forEach(function (el, n) { el.classList.toggle('on', n <= i); });
+    $('pos').textContent = (i + 1) + ' / 5';
+    $('back').disabled = i === 0;
+    gate(); save();
+  }
+  function gate() {
+    var next = $('next');
+    next.classList.toggle('dim', i === 0 ? !a : i === 1 ? !b : i === 2 ? !c : i === 3 ? !d : !(a && b && c && d && e));
+  }
+  function checkUrl() {
+    var v = $('url').value.trim();
+    a = re.test(v);
+    say($('n0'), !v ? '' : a ? 'Post link accepted' : 'Paste a valid X post link', a ? 'ok' : 'bad');
+    update();
+  }
+  $('url').addEventListener('input', checkUrl);
+  $('paste').addEventListener('click', function () { $('url').focus(); say($('n0'), 'Clipboard blocked here, paste manually.', 'bad'); });
+  $('reg').addEventListener('click', function () { regTime = Date.now(); say($('n1'), 'Registration page opened. Come back after creating account.', 'ok'); });
+  $('submituid').addEventListener('click', function () {
+    var v = $('uid').value.trim();
+    if (v.length !== 8 && v.length !== 9) { say($('n2'), 'Enter a valid UID.', 'bad'); return; }
+    c = true; say($('n2'), 'UID submitted.', 'ok'); update();
+  });
+  $('follow').addEventListener('click', function () { d = true; say($('nt'), 'Profile opened. Follow and come back.', 'ok'); update(); });
+  $('back').addEventListener('click', function () { if (i > 0) { i--; show(); update(); } });
+  $('next').addEventListener('click', function () {
+    if (i === 0 && !a) { say($('n0'), 'Paste a valid X post link first.', 'bad'); return; }
+    if (i === 1) {
+      if (!regTime) { say($('n1'), 'Open the registration link first.', 'bad'); return; }
+      b = true; update();
+    }
+    if (i === 2 && !c) { say($('n2'), 'Submit your UID first.', 'bad'); return; }
+    if (i === 3 && !d) { say($('nt'), 'Tap Follow on X first.', 'bad'); return; }
+    if (i === 4) {
+      if (a && b && c && d) { e = true; update(); window.open('https://example.com/reward', '_blank'); }
+      return;
+    }
+    if (i < 4) { i++; show(); update(); }
+  });
+
+  if (/[?&]reset=1/.test(location.search)) { try { localStorage.removeItem(KEY); } catch (err) { /* ignore */ } }
+  load(); show(); update();
+})();
+</script>
+</body>
+</html>

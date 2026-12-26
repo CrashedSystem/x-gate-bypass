@@ -1,5 +1,7 @@
 # X Gate Bypass
 
+[![CI](https://github.com/CrashedSystem/x-gate-bypass/actions/workflows/ci.yml/badge.svg)](https://github.com/CrashedSystem/x-gate-bypass/actions/workflows/ci.yml)
+
 X 게시물의 외부 링크를 눌렀을 때 뜨는 **copy-link 게이트**("원본 X 게시물 링크를 복사해 붙여넣어야 열리는" 착지 페이지)를 자동으로 통과시키는 Chromium 확장 프로그램(Manifest V3)입니다.
 
 예: `whatshouldipost.net`, `willow-ember-vk7ub.deed.page` 같은 페이지에서
@@ -59,8 +61,8 @@ node tools/build-userscript.mjs   # -> dist/x-gate-bypass.user.js
 정적 게이트는 검증 로직과 "정답"이 페이지 안에 모두 있습니다. 그래서 URL을 기억하는 것에 의존하지 않고 다음 순서로 링크 후보를 만들어 시도합니다.
 
 1. **기억한 원본 X 게시물 링크** — X에서 게시물 안의 외부 링크를 클릭하면 그 게시물의 `https://x.com/<계정>/status/<번호>` 를 탭별로 기억해 둡니다(새 탭으로 열려도 승계).
-2. **페이지에서 유도한 링크** — 페이지에 보이는 `@handle`, `x.com/<handle>` 같은 단서로 `https://x.com/<handle>/status/1` 후보를 만듭니다. 예를 들어 `willow-ember-vk7ub.deed.page` 는 `@tifeoxweb` 만 요구하므로 X에서 오지 않고 직접 열어도 통과됩니다.
-3. **일반 X 링크** — 아무 X 링크나 받는 게이트(예: `whatshouldipost.net`)용 `https://x.com/i/status/1`.
+2. **페이지에서 유도한 링크** — 페이지에 보이는 `@handle`, `x.com/<handle>` 같은 단서로 `https://x.com/<handle>/status/1000000000000000000` 후보를 만듭니다. 예를 들어 `willow-ember-vk7ub.deed.page` 는 `@tifeoxweb` 만 요구하므로 X에서 오지 않고 직접 열어도 통과됩니다.
+3. **일반 X 링크** — 아무 X 링크나 받는 게이트(예: `whatshouldipost.net`)용 `https://x.com/i/status/1000000000000000000`.
 
 각 후보마다 입력창에 값을 넣고(`input`·`change`·`paste` 이벤트) 페이지의 잠금 해제 버튼(또는 폼 제출)을 실행한 뒤, 게이트가 완전히 사라졌는지 확인합니다. 입력 단계를 통과한 뒤 `follow @계정 on X` → `unlock` 형태의 팔로우 단계가 남아 있으면, 팔로우 링크의 기본 이동(새 탭 열기)을 취소한 채 페이지 자체 클릭 핸들러만 실행해 로컬 "팔로우 클릭됨" 상태를 만들고, 활성화되는 잠금 해제 버튼을 누릅니다(실제 X 요청·팔로우 없음). 페이지가 "unlocked" 상태가 되면 종료하고, 끝까지 통과하지 못하면 페이지 왼쪽 아래 패널에서 링크를 직접 붙여넣어 다시 시도할 수 있게 합니다.
 
@@ -83,35 +85,44 @@ node tools/build-userscript.mjs   # -> dist/x-gate-bypass.user.js
 manifest.json              MV3 매니페스트 (permissions: storage, webNavigation / host: <all_urls>)
 src/core/rules.js          X 게시물 URL 파싱, 사이트 규칙 정규화/매칭 (순수 함수)
 src/core/detector.js       게이트 판별 + 페이지에서 링크 후보 유도 (순수 함수)
+src/core/engine.js         공용 게이트 엔진(스캔 루프, link/follow/wizard, 수동 패널, 토스트)
 src/background.js          탭별 원본 X 게시물 상태(chrome.storage.session), webNavigation 추적
 src/content/x-capture.js   X 게시물 안 외부 링크 클릭 캡처
-src/content/gate-bypass.js 게이트 탐지·자동 입력·제출·검증·수동 패널·토스트·규칙 리다이렉트
+src/content/gate-bypass.js 확장 어댑터 (설정 로드 + 엔진 생성, 팝업 메시지/저장소 변경 연결)
 src/popup/*                팝업 UI
 src/options/*              옵션(사이트별 직행 규칙, 동작 원리·한계 안내)
 src/userscript/main.js     유저스크립트 어댑터 (GM 저장소, X 클릭 캡처, 설정 패널, 메뉴 명령)
-tools/build-userscript.mjs 코어 + 어댑터 -> dist/x-gate-bypass.user.js 빌드
-dist/x-gate-bypass.user.js 모바일/데스크톱용 단일 유저스크립트 (빌드 산출물)
-tests/core.test.js         Node 내장 테스트 러너 단위 테스트
+tools/build-userscript.mjs rules.js + detector.js + engine.js + 어댑터 -> dist/x-gate-bypass.user.js 빌드
+tools/audit.mjs            정적 품질 게이트(네트워크/동적 코드/innerHTML 금지, 메타데이터·버전·권한 검사)
+dist/x-gate-bypass.user.js 모바일/데스크톱용 단일 유저스크립트 (빌드 산출물, @updateURL 포함)
+tests/lib.mjs              E2E 공통 헬퍼(Playwright/Chromium 탐색)
+tests/core.test.js         Node 내장 테스트 러너 단위 테스트 (음성 코퍼스 포함)
 tests/e2e.mjs              Playwright + 압축해제 확장 로드 E2E
 tests/e2e-userscript.mjs   Playwright(확장 없음, 모바일 뷰포트 390x844, GM shim) 유저스크립트 E2E
-tests/fixtures/*           게이트/비게이트/모의 X 게시물 HTML 픽스처
+tests/fixtures/*           게이트/비게이트/모의 X 게시물 HTML 픽스처 (omimi·freedom 재현 포함)
+docs/QA-CHECKLIST.md       실기기 수동 인수 테스트 체크리스트
 ```
 
 ## 검증
 
 ```powershell
-# 1) 단위 테스트 (25개)
+# 0) 정적 품질 게이트 (audit)
+node tools/audit.mjs
+
+# 1) 단위 테스트 (28개, 음성 코퍼스 10종 포함)
 node --test tests/core.test.js
 
-# 2) 로컬 픽스처 + 실제 사이트 E2E (23단계)
+# 2) 확장 E2E: 로컬 12단계 / 실제 사이트 포함 25단계
+node tests/e2e.mjs
 $env:LIVE='1'; node tests/e2e.mjs
 
-# 3) 유저스크립트 빌드 + 모바일 뷰포트 E2E (17단계, 확장 없이 GM shim으로 실행)
+# 3) 유저스크립트 빌드 + E2E: 로컬 11단계 / 실제 사이트 포함 19단계 (확장 없이 GM shim, 모바일 뷰포트)
 node tools/build-userscript.mjs
+node tests/e2e-userscript.mjs
 $env:LIVE='1'; node tests/e2e-userscript.mjs
 ```
 
-E2E는 Playwright 번들 Chromium(`%LOCALAPPDATA%\ms-playwright\chromium-*\chrome-win64\chrome.exe`)을 우선 사용합니다. 다른 브라우저를 쓰려면 `CHROME_PATH` 환경변수를 지정하세요(`--load-extension` 을 지원하는 빌드여야 함). `e2e.mjs` 는 `PLAYWRIGHT_CORE_PATH` 또는 전역 npm의 `playwright-core` 를 찾아 씁니다.
+E2E 의존성은 `npm install --no-save playwright-core` 후 `npx -y playwright@latest install chromium`으로 준비합니다. Chromium 탐색은 `tests/lib.mjs`가 담당하며 Playwright 번들 Chromium을 우선 사용합니다(브랜드 Chrome 137+는 `--load-extension` 무시). 다른 브라우저는 `CHROME_PATH`로 지정하세요. GitHub Actions CI가 audit·단위·빌드 최신성 검사와 로컬 E2E 2종(확장·유저스크립트)을 실행합니다.
 
 검증 항목:
 - 같은 탭 클릭 → 3단계 게이트 자동 해제
@@ -124,8 +135,10 @@ E2E는 Playwright 번들 Chromium(`%LOCALAPPDATA%\ms-playwright\chromium-*\chrom
 - 사이트별 직행 규칙 리다이렉트
 - 팝업·옵션 페이지 렌더링 및 규칙 추가/삭제
 - 팔로우 단계가 있는 다단계 게이트: 새 탭을 열지 않고 팔로우 단계를 무력화해 최종 잠금 해제
+- omimi형(팔로우 타이머→continue→Enter 제출) 픽스처와 5단계 위저드(가입 링크 로컬 처리→UID 더미→팔로우→메인 링크) 픽스처를 오프라인 E2E로 고정
+- 오탐 방지 음성 코퍼스 10종(블로그 댓글, 단축 URL, 페이지네이션, 가입+팔로우 푸터, 아티클 continue, 문의 폼 등)
 - (LIVE=1) `whatshouldipost.net` → `https://endless.app/radar` 자동 이동
-- (LIVE=1) `willow-ember-vk7ub.deed.page` → 팔로우 클릭 없이 3단계 해제
+- (LIVE=1) `willow-ember-vk7ub.deed.page` → 2026-12-26 개편(4단계: 팔로우 @tifeoxweb → 팔로우 @trextxxy → 게시물 링크 → unlocked `#s4`)도 팔로우 클릭 없이 해제
 - (LIVE=1) 위 두 사이트를 X를 거치지 않고 직접 열어도 해제
 - (LIVE=1) `genius-remote-jobs.surge.sh` → 직접 열기/X 클릭 모두 3단계 해제(잘못된 handle이면 페이지에서 유도한 `@geniusDZN` 링크로 폴백)
 - (LIVE=1) `free-remote-jobs-right-now.deed.page` → 직접 열기/X 클릭 모두 팔로우 단계 무력화 후 `#t3` "unlocked", `#go` 노출

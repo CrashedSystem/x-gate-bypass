@@ -7,12 +7,12 @@ on:
   workflow_dispatch:
 
 jobs:
-  unit-and-build:
+  unit-static-build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
 
@@ -31,7 +31,34 @@ jobs:
       - name: Unit tests
         run: node --test tests/core.test.js
 
+      - name: Static audit (no network / dynamic code / raw HTML sinks; metadata)
+        run: node tools/audit.mjs
+
       - name: Userscript build is committed and up to date
         run: |
           node tools/build-userscript.mjs
           git diff --exit-code -- dist/x-gate-bypass.user.js
+
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Install playwright-core
+        run: npm install --no-save playwright-core
+
+      - name: Install Chromium for Playwright
+        run: npx -y playwright@latest install --with-deps chromium
+
+      - name: Build userscript
+        run: node tools/build-userscript.mjs
+
+      - name: E2E - extension (local fixtures, mocked X post page)
+        run: node tests/e2e.mjs
+
+      - name: E2E - userscript (mobile viewport, GM shim)
+        run: node tests/e2e-userscript.mjs

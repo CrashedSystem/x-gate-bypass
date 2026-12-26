@@ -4,6 +4,26 @@
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-26
+
+### Changed
+- 게이트 엔진을 `src/core/engine.js`로 단일화: 확장(`src/content/gate-bypass.js`)과 유저스크립트(`src/userscript/main.js`)는 얇은 어댑터만 유지(중복 ~500줄 제거, 엔진 API `createEngine(platform)`).
+- E2E 공통 헬퍼를 `tests/lib.mjs`로 분리하고 브라우저 탐색을 Windows/Linux/macOS + `PLAYWRIGHT_BROWSERS_PATH`로 확장.
+- 유저스크립트 메타데이터에 `@updateURL` / `@downloadURL` 추가.
+
+### Added
+- 오프라인 회귀용 픽스처 `tests/fixtures/gate-omimi.html`, `tests/fixtures/gate-freedom.html` 및 두 엔진(확장·유저스크립트) 로컬 E2E 단계.
+- 음성(오탐) 코퍼스 단위 테스트 10종(블로그 댓글, 링크 단축, 페이지네이션, 가입+팔로우 푸터, 아티클 continue, 문의 폼, 웹사이트 URL 설정, 한국어 뉴스레터, 비밀번호 재설정, 택배 조회) + 버튼 aria-label handle 유도 테스트.
+- 정적 품질 검사 `tools/audit.mjs` (런타임 소스·dist에 네트워크 호출/동적 코드/innerHTML 없음, 유저스크립트 메타데이터, manifest·package 버전 일치, 권한 고정).
+- GitHub Actions `e2e` job (ubuntu-latest, Playwright Chromium 설치 후 확장·유저스크립트 로컬 E2E 실행), `unit-static-build` job에 audit 추가, actions v5로 갱신.
+- 실기기 수동 인수 테스트 체크리스트 `docs/QA-CHECKLIST.md`.
+
+### Fixed
+- `next: follow @second`처럼 다음 단계 안내가 포함된 진행 버튼을 팔로우 컨트롤이 아니라 advance 컨트롤로 판별(연속 팔로우 2단계로 개편된 `willow-ember-vk7ub.deed.page` 대응, `multi-follow gate` 단위 테스트 추가).
+
+### Tests
+- 단위 28개, 확장 E2E 로컬 12단계 / LIVE=1 시 25단계, 유저스크립트 E2E 로컬 11단계 / LIVE=1 시 19단계. 실제 사이트 7곳(willow 4단계 개편 포함) 통과.
+
 ## [1.1.0] - 2026-12-24
 
 ### Added

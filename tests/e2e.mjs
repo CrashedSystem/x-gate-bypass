@@ -9,56 +9,12 @@ import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
-import { createRequire } from 'node:module';
+import { loadPlaywright, findBrowser } from './lib.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURES = path.join(__dirname, 'fixtures');
 const ROOT = path.resolve(__dirname, '..');
-const require = createRequire(import.meta.url);
 const LIVE = process.env.LIVE === '1';
-
-function loadPlaywright() {
-  const appData = process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming');
-  const candidates = [
-    process.env.PLAYWRIGHT_CORE_PATH,
-    'playwright-core',
-    path.join(appData, 'npm', 'node_modules', '@playwright', 'mcp', 'node_modules', 'playwright-core'),
-    path.join(appData, 'npm', 'node_modules', 'openclaw', 'node_modules', 'playwright-core'),
-    path.join(appData, 'npm', 'node_modules', 'rea-agents', 'node_modules', 'playwright-core')
-  ].filter(Boolean);
-  for (const c of candidates) {
-    try { return require(c); } catch (e) { /* try next */ }
-  }
-  throw new Error('playwright-core not found. Set PLAYWRIGHT_CORE_PATH to its folder.');
-}
-
-function findBrowser() {
-  // Branded Chrome 137+ ignores --load-extension, so prefer Playwright's bundled Chromium when present.
-  const candidates = [process.env.CHROME_PATH].filter(Boolean);
-  const pwRoot = path.join(process.env.LOCALAPPDATA || '', 'ms-playwright');
-  try {
-    const builds = fs.readdirSync(pwRoot)
-      .filter((n) => /^chromium-\d+$/.test(n))
-      .sort((a, b) => Number(b.split('-')[1]) - Number(a.split('-')[1]));
-    for (const b of builds) {
-      const dir = path.join(pwRoot, b);
-      for (const sub of ['chrome-win64', 'chrome-win']) {
-        candidates.push(path.join(dir, sub, 'chrome.exe'));
-        candidates.push(path.join(dir, sub, 'headless_shell.exe'));
-      }
-    }
-  } catch (e) { /* no bundled chromium */ }
-  candidates.push(
-    'C:/Program Files/Google/Chrome/Application/chrome.exe',
-    'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
-    'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
-    'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'
-  );
-  for (const c of candidates) {
-    if (c && fs.existsSync(c)) return c;
-  }
-  return undefined;
-}
 
 function startServer() {
   return new Promise((resolve) => {
@@ -223,6 +179,45 @@ try {
     await page.close();
   });
 
+  await step('omimi-style fixture: follow timer -> continue -> Enter-submitted post link', async () => {
+    await sw.evaluate(() => chrome.storage.session.clear());
+    const page = await context.newPage();
+    await page.goto(base + '/gate-omimi.html');
+    await page.waitForSelector('#step3:not(.hidden)', { timeout: 15000 });
+    assert.equal(await page.inputValue('#postLink'), 'https://x.com/Decentralpapi/status/1000000000000000000');
+    assert.equal(await page.getAttribute('#mainBtn', 'href'), 'https://gemini.google/students/');
+    const panelShown = await page.evaluate(() => {
+      const h = document.getElementById('xgate-bypass-host');
+      return !!(h && h.style.display !== 'none');
+    });
+    assert.equal(panelShown, false);
+    await page.close();
+  });
+
+  await step('wizard fixture: link -> local register -> dummy UID -> follow -> main link', async () => {
+    await sw.evaluate(() => chrome.storage.session.clear());
+    const page = await context.newPage();
+    const popups = [];
+    const onPage = (p) => popups.push(p);
+    context.on('page', onPage);
+    try {
+      await page.goto(base + '/gate-freedom.html?reset=1');
+      await page.waitForFunction(() => {
+        const go = document.getElementById('go');
+        return !!(go && go.getAttribute('href') === 'https://example.com/reward' && !go.classList.contains('off'));
+      }, null, { timeout: 15000 });
+      assert.match(await page.textContent('#n4'), /Unlocked/);
+      assert.equal(await page.inputValue('#url'), 'https://x.com/Extin_69/status/1000000000000000000');
+      assert.equal(await page.inputValue('#uid'), '123456789');
+      const popupUrls = popups.map((p) => p.url());
+      assert.ok(!popupUrls.some((u) => /r1iqpj|casino|x\.com/i.test(u)), 'unexpected popup: ' + popupUrls.join(', '));
+    } finally {
+      context.off('page', onPage);
+      for (const p of popups) await p.close().catch(() => {});
+      await page.close();
+    }
+  });
+
   await step('gate that never mentions its handle -> remembered X post URL unlocks it', async () => {
     const page = await context.newPage();
     await page.goto('https://x.com/tifeoxweb/status/1111111111111111111');
@@ -318,7 +313,8 @@ try {
         page.click('#ext-live-willow')
       ]);
       try {
-        await gate.waitForSelector('#s3:not(.hidden)', { timeout: 25000 });
+        // 2026-12-26: the page grew to 4 steps (follow @tifeoxweb -> follow @trextxxy -> post link -> unlocked #s4).
+        await gate.waitForSelector('#s4:not(.hidden)', { timeout: 25000 });
         assert.equal(await gate.getAttribute('#go', 'href'), 'https://venice.ai');
         return 'unlocked step 3';
       } finally {
@@ -344,7 +340,7 @@ try {
       const page = await context.newPage();
       try {
         await page.goto('https://willow-ember-vk7ub.deed.page/', { waitUntil: 'domcontentloaded' });
-        await page.waitForSelector('#s3:not(.hidden)', { timeout: 25000 });
+        await page.waitForSelector('#s4:not(.hidden)', { timeout: 25000 });
         assert.equal(await page.getAttribute('#go', 'href'), 'https://venice.ai');
         assert.equal(await page.inputValue('#link'), 'https://x.com/tifeoxweb/status/1000000000000000000');
         return 'unlocked without remembered URL';

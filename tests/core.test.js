@@ -405,6 +405,42 @@ const freedomInputs = [
   { index: 1, tag: 'input', type: 'text', id: 'uid', placeholder: 'Paste your UID', ariaLabel: 'UID', inputMode: '', label: '', visible: false, relatedButtons: [] }
 ];
 
+test('multi-follow gate: "next: follow @second" is an advance control, not a follow control', () => {
+  const baseInputs = [{
+    index: 0, tag: 'input', type: 'url', id: 'link', placeholder: 'https://x.com/tifeoxweb/status/...',
+    ariaLabel: '', inputMode: 'url', label: 'post link', visible: false, relatedButtons: []
+  }];
+  // Step 1 -> 2: first follow done, Next button enabled and labelled with the second follow target.
+  const step1 = detectGate({
+    url: 'https://willow-ember-vk7ub.deed.page/', title: 'Venice AI unlock',
+    text: 'STEP 1 OF 4\nfollow @tifeoxweb on X\ntap the button, follow Tife, then come back to this tab.\nfollow @tifeoxweb\nnext: follow @trextxxy\nnow follow @trextxxy.',
+    inputs: baseInputs,
+    buttons: [
+      { index: 0, tag: 'a', text: 'follow @tifeoxweb', href: 'https://x.com/intent/follow?screen_name=tifeoxweb', visible: true, disabled: false },
+      { index: 1, tag: 'button', text: 'next: follow @trextxxy', href: '', visible: true, disabled: false }
+    ]
+  });
+  assert.equal(step1.isGate, true, JSON.stringify(step1));
+  assert.equal(step1.step, 'follow');
+  assert.equal(step1.follow.index, 0);
+  assert.equal(step1.unlock.index, 1);
+
+  // Step 2: second follow control is what must be clicked next; its Next button is still disabled.
+  const step2 = detectGate({
+    url: 'https://willow-ember-vk7ub.deed.page/', title: 'Venice AI unlock',
+    text: 'STEP 2 OF 4\nfollow @trextxxy on X\ntap the button, follow Trex, then come back to this tab.\nfollow @trextxxy\nnext: paste a post link\nthe next button turns on after you open the follow page.',
+    inputs: baseInputs,
+    buttons: [
+      { index: 0, tag: 'a', text: 'follow @trextxxy', href: 'https://x.com/intent/follow?screen_name=trextxxy', visible: true, disabled: false },
+      { index: 1, tag: 'button', text: 'next: paste a post link', href: '', visible: true, disabled: true }
+    ]
+  });
+  assert.equal(step2.isGate, true, JSON.stringify(step2));
+  assert.equal(step2.step, 'follow');
+  assert.equal(step2.follow.index, 0);
+  assert.equal(step2.unlock, null);
+});
+
 test('wizard gate step 0: link input picks the global Next button over the clipboard Paste helper', () => {
   const g = detectGate({
     url: 'https://freedom-from-porn.vercel.app/', title: 'Reboot Nation Unlock | @Extin_69',
@@ -489,4 +525,130 @@ test('wizard gate step 3: follow control with a dim Next is a follow step; unloc
     ]
   });
   assert.equal(step5.isGate, false, JSON.stringify(step5));
+});
+
+// --- negative corpus: ordinary pages that must NOT be treated as gates ---
+
+test('negative corpus: ordinary pages with forms, pagination, comments, social links are not gates', () => {
+  const pages = [
+    {
+      name: 'blog comments mentioning "paste the link to the X post"',
+      snapshot: {
+        url: 'https://blog.example.com/post', title: 'How to share links',
+        text: 'How to share links\nPaste the link to the X post you like in the comments below and tell us why.',
+        inputs: [{ index: 0, type: 'textarea', placeholder: 'Add a comment\u2026', ariaLabel: 'Comment', visible: true, relatedButtons: [0] }],
+        buttons: [{ index: 0, text: 'Post comment', type: 'submit', visible: true, disabled: false }]
+      }
+    },
+    {
+      name: 'link shortener mentioning x.com',
+      snapshot: {
+        url: 'https://short.example.com/', title: 'Shorten your links',
+        text: 'Shorten your links\nPaste a link to shorten it. Works with x.com links too.',
+        inputs: [{ index: 0, type: 'url', placeholder: 'Paste your long URL', ariaLabel: 'Long URL', visible: true, relatedButtons: [0] }],
+        buttons: [{ index: 0, text: 'Shorten', type: 'submit', visible: true, disabled: false }]
+      }
+    },
+    {
+      name: 'search results with pagination (Next/Back + "1 / 5", no X post input)',
+      snapshot: {
+        url: 'https://example.com/search?q=x', title: 'Search results',
+        text: '1 / 5 results\nSearch results for X posts\nNext \u2192\n\u2190 Back',
+        inputs: [{ index: 0, type: 'search', placeholder: 'Search', ariaLabel: 'Search', visible: true, relatedButtons: [0] }],
+        buttons: [
+          { index: 0, text: '\u2190 Back', type: 'button', visible: true, disabled: false },
+          { index: 1, text: 'Next \u2192', type: 'button', visible: true, disabled: false }
+        ]
+      }
+    },
+    {
+      name: 'signup page with follow-us footer',
+      snapshot: {
+        url: 'https://app.example.com/signup', title: 'Create account',
+        text: 'Create your free account\nEmail\nCreate account\nFollow us on X',
+        inputs: [{ index: 0, type: 'email', placeholder: 'you@example.com', ariaLabel: 'Email', visible: true, relatedButtons: [0] }],
+        buttons: [
+          { index: 0, text: 'Create account', type: 'submit', visible: true, disabled: false },
+          { index: 1, text: 'Follow us on X', tag: 'a', href: 'https://x.com/brand', visible: true, disabled: false }
+        ]
+      }
+    },
+    {
+      name: 'article with follow link and continue reading',
+      snapshot: {
+        url: 'https://mag.example.com/article', title: 'Long read',
+        text: 'Long read\nBy Jane\nContinue reading\nFollow @author on X',
+        inputs: [],
+        buttons: [
+          { index: 0, text: 'Continue reading', type: 'button', visible: true, disabled: false },
+          { index: 1, text: 'Follow @author on X', tag: 'a', href: 'https://x.com/author', visible: true, disabled: false }
+        ]
+      }
+    },
+    {
+      name: 'contact form',
+      snapshot: {
+        url: 'https://example.com/contact', title: 'Contact us',
+        text: 'Contact us\nName\nEmail\nMessage\nSend message\nFollow us on X for updates.',
+        inputs: [
+          { index: 0, type: 'text', placeholder: 'Your name', visible: true, relatedButtons: [0] },
+          { index: 1, type: 'email', placeholder: 'Email', visible: true, relatedButtons: [0] },
+          { index: 2, type: 'textarea', placeholder: 'Message', visible: true, relatedButtons: [0] }
+        ],
+        buttons: [
+          { index: 0, text: 'Send message', type: 'submit', visible: true, disabled: false },
+          { index: 1, text: 'Follow us on X', tag: 'a', href: 'https://x.com/example', visible: true, disabled: false }
+        ]
+      }
+    },
+    {
+      name: 'website URL setting field',
+      snapshot: {
+        url: 'https://dash.example.com/settings', title: 'Settings',
+        text: 'Settings\nWebsite URL\nPaste your website URL\nSave changes',
+        inputs: [{ index: 0, type: 'url', placeholder: 'https://example.com', ariaLabel: 'Website URL', visible: true, relatedButtons: [0] }],
+        buttons: [{ index: 0, text: 'Save changes', type: 'submit', visible: true, disabled: false }]
+      }
+    },
+    {
+      name: 'korean newsletter',
+      snapshot: {
+        url: 'https://news.example.kr/', title: '뉴스레터',
+        text: '매주 유용한 소식을 보내드립니다. 이메일을 입력해 주세요. X(트위터)에서도 만나요.',
+        inputs: [{ index: 0, type: 'email', placeholder: '이메일 주소', ariaLabel: '이메일', visible: true, relatedButtons: [0] }],
+        buttons: [{ index: 0, text: '구독하기', type: 'submit', visible: true, disabled: false }]
+      }
+    },
+    {
+      name: 'password reset',
+      snapshot: {
+        url: 'https://example.com/reset', title: 'Reset password',
+        text: 'Reset your password\nEnter your email and we will send a reset link.\nSend reset link',
+        inputs: [{ index: 0, type: 'email', placeholder: 'Email address', visible: true, relatedButtons: [0] }],
+        buttons: [{ index: 0, text: 'Send reset link', type: 'submit', visible: true, disabled: false }]
+      }
+    },
+    {
+      name: 'parcel tracking lookup',
+      snapshot: {
+        url: 'https://parcel.example.com/', title: 'Track parcel',
+        text: 'Track your parcel\nPaste your tracking number below.\nTrack',
+        inputs: [{ index: 0, type: 'text', placeholder: 'Tracking number', ariaLabel: 'Tracking number', visible: true, relatedButtons: [0] }],
+        buttons: [{ index: 0, text: 'Track', type: 'submit', visible: true, disabled: false }]
+      }
+    }
+  ];
+  for (const p of pages) {
+    const g = detectGate(p.snapshot);
+    assert.equal(g.isGate, false, p.name + ' -> ' + JSON.stringify(g));
+  }
+});
+
+test('deriveCandidateUrls: picks a handle from button aria-labels when no placeholder/text mentions it', () => {
+  const urls = deriveCandidateUrls({
+    title: 'Unlock', text: 'follow the creator and paste a post link',
+    inputs: [{ placeholder: 'https://x.com/.../status/...', ariaLabel: 'post link' }],
+    buttons: [{ text: 'follow @HiddenCreator', ariaLabel: 'follow @HiddenCreator', href: '' }]
+  });
+  assert.equal(urls[0], 'https://x.com/HiddenCreator/status/1000000000000000000');
 });

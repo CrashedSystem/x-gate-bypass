@@ -41,26 +41,33 @@ package.json                 npm 스크립트 모음 (의존성 없음)
 src/
   core/rules.js              순수 함수: X URL 파싱/정규화, 사이트 규칙 매칭
   core/detector.js           순수 함수: 게이트 판별 + 후보 링크 유도
+  core/engine.js             공용 게이트 엔진(DOM): 스캔 루프, link/follow/wizard 처리, 수동 패널, 토스트
   background.js              서비스 워커: 탭별 원본 X 게시물 상태(webNavigation 추적)
   content/x-capture.js       X 페이지에서 외부 링크 클릭 시 게시물 URL 캡처
-  content/gate-bypass.js     외부 페이지: 게이트 탐지 → 자동 입력/클릭 → 수동 패널
+  content/gate-bypass.js     확장 어댑터: 설정 로드 + engine 생성(확장 저장소/메시지 연결)
   popup/                     툴바 팝업 (상태, On/Off, 원본 링크 직접 지정, 다시 실행)
   options/                   사이트별 직행 규칙 관리 + 동작 원리/한계 안내
   userscript/main.js         유저스크립트 어댑터 (GM 저장소, X 캡처, 설정 패널, 메뉴 명령)
-tools/build-userscript.mjs   rules.js + detector.js + userscript/main.js → dist/x-gate-bypass.user.js
-dist/x-gate-bypass.user.js   유저스크립트 빌드 산출물 (커밋 대상)
+tools/build-userscript.mjs   rules.js + detector.js + engine.js + userscript/main.js → dist/x-gate-bypass.user.js
+tools/audit.mjs              정적 품질 게이트(네트워크/동적 코드/innerHTML 금지, 메타데이터·버전·권한 검사)
+dist/x-gate-bypass.user.js   유저스크립트 빌드 산출물 (커밋 대상, @updateURL/@downloadURL 포함)
 tests/
-  core.test.js               node:test 단위 테스트 (현재 25개)
-  e2e.mjs                    확장 로드 E2E (로컬 10단계, LIVE=1 시 23단계)
-  e2e-userscript.mjs         유저스크립트 E2E, 모바일 뷰포트 390×844 (로컬 9단계, LIVE=1 시 17단계)
-  fixtures/                  게이트/비게이트/모의 X 게시물 HTML 픽스처
+  lib.mjs                    E2E 공통 헬퍼(playwright-core/Chromium 탐색, Win/Linux/macOS)
+  core.test.js               node:test 단위 테스트 (현재 28개, 음성 코퍼스 10종 포함)
+  e2e.mjs                    확장 로드 E2E (로컬 12단계, LIVE=1 시 25단계)
+  e2e-userscript.mjs         유저스크립트 E2E, 모바일 뷰포트 390×844 (로컬 11단계, LIVE=1 시 19단계)
+  fixtures/                  게이트/비게이트/모의 X 게시물 HTML 픽스처 (omimi·freedom 재현 포함)
 docs/HANDOVER.md             이 문서
+docs/QA-CHECKLIST.md         실기기(PC Chrome/Android/iOS) 수동 인수 테스트 체크리스트
 CHANGELOG.md                 버전별 변경 기록
 CONTRIBUTING.md              기여/수정 절차 요약
-.github/workflows/ci.yml     단위 테스트 + 빌드 최신성 검사 (GitHub Actions)
+.github/workflows/ci.yml     CI: audit+단위+빌드 최신성, E2E(ubuntu Chromium으로 로컬 2종 실행)
 ```
 
-코어(`rules.js`, `detector.js`)는 DOM·`chrome.*`·`GM_*`에 의존하지 않는 순수 함수입니다. Node 테스트가 `require()`로 직접 불러오고, 브라우저에서는 UMD 래퍼가 `globalThis.XGate`에 붙입니다. **로직 수정은 최대한 코어에서 하고, 어댑터 2개(`gate-bypass.js`, `userscript/main.js`)는 같은 알고리즘을 유지해야 합니다.** (현재 게이트 엔진 부분은 두 파일에 거의 같은 코드가 복붙되어 있습니다. 한쪽을 고치면 다른 쪽도 같이 고치세요.)
+레이어는 세 가지입니다.
+- `rules.js`, `detector.js`: DOM·`chrome.*`·`GM_*`에 의존하지 않는 순수 함수. Node 테스트가 `require()`로 직접 불러오고, 브라우저에서는 UMD 래퍼가 `globalThis.XGate`에 붙입니다.
+- `engine.js`: DOM만 쓰는 공용 게이트 엔진. `createEngine(platform)`으로 생성하며 `platform = { enabled, rules, refreshSource, saveSource }`만 주입받습니다. `chrome.*`/`GM_*`/네트워크 호출은 넣지 않습니다(audit가 검사).
+- 어댑터 2개(`content/gate-bypass.js`, `userscript/main.js`): 설정 로드·저장, X 클릭 캡처, 엔진 생성과 API 호출만 담당하는 얇은 코드입니다. **게이트 로직 수정은 `engine.js`/`detector.js` 한 곳에서** 하면 됩니다.
 
 ---
 
@@ -114,7 +121,11 @@ snapshot 입력: `{ url, title, text(보이는 innerText), inputs[], buttons[] }
 
 > 새 게이트가 판정되지 않으면 `core.test.js`에 그 페이지의 snapshot을 그대로 넣는 단위 테스트를 먼저 만들고, 어떤 신호가 부족한지 확인한 뒤 **도메인 하드코딩 없이** 일반 신호를 추가하세요.
 
-### 3.4 페이지 자동 조작 (`gate-bypass.js` / `userscript/main.js`의 scan 루프)
+### 3.4 페이지 자동 조작 (`src/core/engine.js`의 scan 루프)
+
+`createEngine(platform)`이 반환하는 API: `start()`, `setEnabled(bool)`, `setRules(rules)`, `getStatus()`, `rerun()`, `clearSource()`, `notify(text)`, `scheduleScan(ms)`.
+- 확장 어댑터: `refreshSource` = background `get-source` 메시지, `saveSource` = `set-source` 메시지. 팝업 메시지(`xgate-status`/`xgate-rerun`)와 `storage.onChanged`를 엔진 API에 연결.
+- 유저스크립트 어댑터: `refreshSource` = GM 저장소의 마지막 클릭 URL(TTL 10분), `saveSource` = `rememberClick`. 설정 패널/메뉴 명령이 엔진 API를 호출.
 
 `scan()`은 최대 16회 반복하면서 매번 snapshot을 다시 떠 `detectGate`로 분기합니다.
 
@@ -147,7 +158,7 @@ snapshot 입력: `{ url, title, text(보이는 innerText), inputs[], buttons[] }
 | 사례 | 유형 | 핵심 동작 | 테스트 위치 |
 |---|---|---|---|
 | `whatshouldipost.net` | 단일 입력, 호스트만 검사 | 아무 X 링크나 통과 → `endless.app/radar`로 이동 | LIVE, whatshouldipost snapshot |
-| `willow-ember-vk7ub.deed.page` | 숨김 입력 + 팔로우(2.5초 지연) | `@tifeoxweb` handle 일치 필요, 기억된 URL 또는 유도 URL | LIVE, e2e-userscript, gate-3step 픽스처 |
+| `willow-ember-vk7ub.deed.page` | 연속 팔로우 2단계 + 링크(4단계, 2026-12-26 개편) | ① follow @tifeoxweb(2.5초 뒤 `next: follow @trextxxy` 활성) → ② follow @trextxxy(2.5초 뒤 `next: paste a post link` 활성) → ③ `@tifeoxweb` 게시물 링크 → ④ `#s4` unlocked. `next: follow @…` 버튼은 팔로우 컨트롤이 아니라 진행(advance) 컨트롤로 판별해야 함(단위 테스트 `multi-follow gate`) | LIVE, e2e-userscript, gate-3step 픽스처 |
 | `genius-remote-jobs.surge.sh` | 3단계(링크→팔로우→unlock) | `@geniusDZN` handle 검사. 다른 계정 기억 URL은 거부 → 유도 후보로 폴백 | LIVE (직접 + X 클릭) |
 | `free-remote-jobs-right-now.deed.page` | 링크→팔로우→unlocked | 링크 아무 handle 허용, `#follow` 클릭 시 `#unlock` 활성(disabled attr) | LIVE (직접 + X 클릭) |
 | `job-sites-drop.deed.page` | 링크→팔로우→목록 | 입력창 옆 `Paste`(클립보드) 헬퍼 vs `Continue` 제출 구분, `#follow` 클릭 시 `#gunlock` 활성(class off) | LIVE (직접 + X 클릭) |
@@ -171,29 +182,31 @@ snapshot 입력: `{ url, title, text(보이는 innerText), inputs[], buttons[] }
 ## 6. 테스트
 
 ```powershell
-# 단위 테스트 (의존성 없음, Node 18+ / 개발 당시 Node 24)
+# 정적 품질 게이트 + 단위 테스트 (의존성 없음, Node 18+ / 개발 당시 Node 24)
+node tools/audit.mjs
 node --test tests/core.test.js
 
 # 확장 E2E (Playwright 번들 Chromium에 압축해제 확장 로드)
-node tests/e2e.mjs                 # 로컬 픽스처/모의 X 10단계
+node tests/e2e.mjs                 # 로컬 픽스처/모의 X 12단계
 
 # 유저스크립트 E2E (확장 없이 GM shim + 모바일 뷰포트 390x844)
 node tools/build-userscript.mjs
-node tests/e2e-userscript.mjs      # 로컬 9단계
+node tests/e2e-userscript.mjs      # 로컬 11단계
 
 # 실제 사이트 포함 (네트워크 필요)
-$env:LIVE='1'; node tests/e2e.mjs            # 23단계
-$env:LIVE='1'; node tests/e2e-userscript.mjs # 17단계
+$env:LIVE='1'; node tests/e2e.mjs            # 25단계 (로컬 12 + LIVE 13)
+$env:LIVE='1'; node tests/e2e-userscript.mjs # 19단계 (로컬 11 + LIVE 8)
 ```
 
-- E2E는 `playwright-core`를 다음 순서로 찾습니다: `PLAYWRIGHT_CORE_PATH` → 로컬 `node_modules` → 전역 npm의 `@playwright/mcp`, `openclaw`, `rea-agents` 하위.
-- 브라우저는 `CHROME_PATH`(유저스크립트는 `CHROMIUM_PATH`도) → `%LOCALAPPDATA%\ms-playwright\chromium-*` 최신 빌드 → 시스템 Chrome/Edge 순. **브랜드 Chrome 137+는 `--load-extension` 플래그를 무시하므로 확장 E2E에는 Playwright 번들 Chromium이 필요합니다.**
+- 의존성 설치(최초 1회): `npm install --no-save playwright-core` 후 `npx -y playwright@latest install chromium`.
+- `tests/lib.mjs`가 `playwright-core`(로컬 `node_modules` → `PLAYWRIGHT_CORE_PATH` → 전역 npm)와 Chromium을 찾습니다(`CHROME_PATH`/`CHROMIUM_PATH` → `PLAYWRIGHT_BROWSERS_PATH`/`%LOCALAPPDATA%\ms-playwright`/`~/.cache/ms-playwright`/`~/Library/Caches/ms-playwright`의 최신 `chromium-*` → 시스템 Chrome/Edge). **브랜드 Chrome 137+는 `--load-extension` 플래그를 무시하므로 확장 E2E에는 Playwright 번들 Chromium이 필요합니다.**
 - `HEADED=1`을 주면 창을 띄워 디버깅할 수 있습니다.
 - 확장 E2E는 `context.route('https://x.com/**')`로 `tests/fixtures/mock-x-post.html`을 반환해 X 클릭을 흉내 냅니다.
 - 유저스크립트 E2E는 `context.addInitScript`로 GM shim(`GM_getValue`/`GM_setValue`가 동기 XHR로 `https://gm.xgate.test` 라우트 저장소에 붙음, `GM_registerMenuCommand`는 `window.__xgbMenus`에 저장) + `dist` 스크립트를 주입합니다.
-- 테스트 간 상태 격리: 확장은 `chrome.storage.session.clear()`, `job-sites-drop`의 `localStorage`는 CDP `Storage.clearDataForOrigin`, 유저스크립트는 `gmStore.clear()`.
-- **확장/유저스크립트 엔진은 복붙 관계**이므로 한쪽 수정 시 양쪽 테스트를 모두 돌리세요.
-- 실제 폰의 Tampermonkey/Violentmonkey에서의 수동 검증은 자동화되어 있지 않습니다(동일 스크립트를 Chromium의 GM shim으로 검증).
+- 오프라인 픽스처: `gate-simple`, `gate-3step`, `gate-follow`, `gate-omimi`(타이머 1.4초로 단축), `gate-freedom`(5단계 위저드), `gate-handle-hidden`, `gate-opaque`, `normal-form`.
+- 테스트 간 상태 격리: 확장은 `chrome.storage.session.clear()`, `job-sites-drop`의 `localStorage`는 CDP `Storage.clearDataForOrigin`, 유저스크립트는 `gmStore.clear()`. `gate-freedom.html?reset=1`은 픽스처 자체 저장 키(`rn-fixture`)를 초기화합니다.
+- GitHub Actions: `unit-static-build`(버전 일치, 문법, 단위, audit, dist 최신성) + `e2e`(ubuntu, Playwright Chromium 설치 후 로컬 E2E 2종). LIVE 테스트는 CI에 넣지 않습니다(외부 사이트 변동성).
+- 실제 폰의 Tampermonkey/Violentmonkey·PC Chrome UI 수동 검증은 자동화되어 있지 않으며 [docs/QA-CHECKLIST.md](QA-CHECKLIST.md)로 수행합니다.
 
 ---
 
@@ -202,9 +215,10 @@ $env:LIVE='1'; node tests/e2e-userscript.mjs # 17단계
 1. 재현: 브라우저 개발자도구에서 입력창/버튼/숨김 단계/검증 정규식/성공 문구 확인. 가능하면 실제 페이지 HTML을 `tests/fixtures/`에 최소 재현본으로 저장.
 2. 단위 테스트 먼저: 각 상태의 snapshot을 `tests/core.test.js`에 추가해 기대 `isGate`, `step`, `follow/unlock/submit` 인덱스, `deriveCandidateUrls` 결과를 고정.
 3. 신호 추가는 일반화해서: 문구 정규식, 버튼 점수, `findFollowStep`/`hasWizardButtons`/`WIZARD_CUE_RE`/`STEP_CUE_RE`/`UNLOCKED_CUE_RE`, 후보 유도 소스(placeholder/aria/버튼 href 등). **도메인별 하드코딩은 넣지 말 것** — 사이트별 예외는 사용자 옵션 `rules`(도메인→직행 URL)로 처리.
-4. 엔진 수정 시 `src/content/gate-bypass.js`와 `src/userscript/main.js`를 같은 내용으로 수정.
-5. 로컬 E2E(가능하면 고정 픽스처)와 LIVE 단계 추가, `node tools/build-userscript.mjs` 재빌드 후 전체 테스트.
+4. 엔진은 `src/core/engine.js` 한 곳만 수정하면 확장·유저스크립트에 동시 반영됩니다. 어댑터의 `platform` 계약을 바꿀 때만 `gate-bypass.js`/`userscript/main.js`를 함께 수정하세요.
+5. 오프라인 재현 픽스처를 `tests/fixtures/`에 추가하고 두 E2E 파일의 로컬 단계로 고정한 뒤, LIVE 단계는 스모크로만 추가합니다. `node tools/audit.mjs` → `node tools/build-userscript.mjs` → 단위/E2E 전체 실행.
 6. 성공 판정은 "게이트가 더 이상 감지되지 않음 or URL 변경"입니다. 상태가 바뀌는 중간 단계(팔로우 대기, continue 대기, 위저드 중간 단계)를 `isGate:false`로 오판하면 즉시 성공 토스트가 뜨며 멈춥니다. 새 상태마다 단위 테스트로 "아직 게이트임"을 확인하세요.
+7. 오탐이 의심되면 `tests/core.test.js`의 음성 코퍼스 테스트(`negative corpus`)에 snapshot을 추가해 `isGate:false`를 고정하세요. 네트워크/동적 코드/`innerHTML` 대입을 추가하면 `tools/audit.mjs`가 CI에서 실패시킵니다.
 
 ---
 
@@ -240,3 +254,4 @@ $env:LIVE='1'; node tests/e2e-userscript.mjs # 17단계
 - 저장 데이터: 원본 X 게시물 URL(마지막 클릭/탭별), On/Off, 사이트 규칙. 모두 로컬.
 - 비밀번호/토큰/쿠키를 읽거나 전송하지 않음. 페이지 내용을 외부로 보내지 않음.
 - 의존성 없음(`package.json` dependencies 없음). 공급망 위험 최소화를 위해 외부 라이브러리 추가 지양.
+- 정적 검증: `node tools/audit.mjs`가 런타임 소스와 `dist`에서 `fetch`/`XMLHttpRequest`/`sendBeacon`/`WebSocket`/`eval`/`new Function`/`document.write`/`innerHTML =`/원격 스크립트를 금지하고, 유저스크립트 메타데이터(`@grant` 3종, `@noframes`, `@updateURL`/`@downloadURL`, `@require`/`@resource` 없음), manifest 권한(`storage`, `webNavigation`만), manifest·package 버전 일치, `dist` 빌드 최신성을 확인합니다. CI의 `unit-static-build` job이 실행합니다.

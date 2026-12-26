@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OMIMI (fixture)</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0f172a; color: #e2e8f0; font-family: system-ui, sans-serif; }
+  main { max-width: 420px; margin: 0 auto; padding: 24px 16px 80px; text-align: center; }
+  .card { background: #1e293b; border-radius: 24px; padding: 24px 18px; margin-top: 16px; }
+  h1 { font-size: 40px; margin: 0 0 12px; letter-spacing: .06em; }
+  .flow { min-height: 160px; }
+  .step-text { margin: 8px 0; color: #cbd5e1; }
+  .input-row { display: flex; gap: 8px; margin: 10px 0; }
+  .input-row input { flex: 1; min-width: 0; padding: 12px; border-radius: 12px; border: 1px solid #475569; background: #0f172a; color: #e2e8f0; }
+  .paste-btn { padding: 12px 16px; border-radius: 12px; border: 0; background: #334155; color: #fff; font-weight: 700; }
+  .msg { min-height: 18px; font-size: 13px; }
+  .msg.err { color: #fca5a5; }
+  .msg.ok { color: #86efac; }
+  .mini-link { color: #93c5fd; font-size: 13px; }
+  .action-row { display: flex; gap: 10px; align-items: center; justify-content: center; margin-top: 14px; }
+  .circle-btn { width: 52px; height: 52px; border-radius: 50%; border: 1px solid #475569; background: #0f172a; color: #e2e8f0; font-size: 11px; }
+  .circle-btn.is-waiting { background: #7f1d1d; }
+  .circle-btn.is-following { background: #14532d; }
+  .main-pill { display: inline-flex; align-items: center; gap: 8px; padding: 14px 22px; border-radius: 999px; background: #2563eb; color: #fff; font-weight: 800; text-decoration: none; }
+  .main-pill.unlocked { background: #16a34a; }
+  .main-pill.disabled { opacity: .5; }
+  .ghost-btn { display: block; margin: 12px auto 0; background: none; border: 0; color: #94a3b8; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <div class="card">
+    <h1>OMIMI</h1>
+    <div class="flow" aria-live="polite">
+      <div id="step1"><p class="step-text" id="followText"></p></div>
+      <div id="step2" class="hidden">
+        <p class="step-text" id="likeText"></p>
+        <a class="mini-link" id="profileBtn" href="#" target="_blank" rel="noopener">open profile</a>
+        <div class="input-row">
+          <input class="text-input" id="postLink" type="url" inputmode="url" autocomplete="off" spellcheck="false" aria-label="post link" placeholder="">
+          <button class="paste-btn" id="pasteBtn" type="button">paste</button>
+        </div>
+        <div class="msg" id="postMsg" role="status"></div>
+      </div>
+      <div id="step3" class="hidden">
+        <p class="step-text" id="unlockText"></p>
+        <div class="msg err" id="noDestMsg">no destination set yet.</div>
+      </div>
+      <div class="action-row">
+        <button class="circle-btn" id="friendBtn" type="button" aria-label="follow @Decentralpapi" title="follow @Decentralpapi"></button>
+        <a class="main-pill" id="mainBtn" href="#" target="_blank" rel="noopener"><span id="mainText">Follow</span><span class="plus" id="mainPlus">+</span></a>
+      </div>
+      <button class="ghost-btn hidden" id="ghostBtn" type="button"></button>
+    </div>
+  </div>
+</main>
+<script>
+(function () {
+  'use strict';
+  // Shortened follow timer (1.4 s instead of the live page's 8 s default) so offline tests stay fast.
+  var cfg = { u: 'Decentralpapi', d: 'https://gemini.google/students/', b: 'open the access', w: 1.4 };
+  var $ = function (id) { return document.getElementById(id); };
+  var els = {
+    followText: $('followText'), likeText: $('likeText'), profileBtn: $('profileBtn'),
+    postLink: $('postLink'), postMsg: $('postMsg'), unlockText: $('unlockText'), noDestMsg: $('noDestMsg'),
+    step1: $('step1'), step2: $('step2'), step3: $('step3'),
+    mainBtn: $('mainBtn'), mainPlus: $('mainPlus'), mainText: $('mainText'), ghostBtn: $('ghostBtn'), friendBtn: $('friendBtn')
+  };
+  var currentStep = 1, followClickedAt = null, followDone = false, followTick = null;
+
+  function setMain(plus, text, cls) {
+    els.mainPlus.textContent = plus; els.mainPlus.style.display = plus ? '' : 'none';
+    els.mainText.textContent = text; els.mainBtn.className = 'main-pill' + (cls ? ' ' + cls : '');
+  }
+  function syncFriend() {
+    var state = followDone ? 'following' : (followClickedAt ? 'waiting' : 'add');
+    els.friendBtn.classList.toggle('is-waiting', state === 'waiting');
+    els.friendBtn.classList.toggle('is-following', state === 'following');
+    var label = state === 'following' ? (currentStep === 1 ? 'following @' + cfg.u + ', continue' : 'following @' + cfg.u + ', open profile')
+      : state === 'waiting' ? 'waiting for ur follow, reopen follow page' : 'follow ' + cfg.u;
+    els.friendBtn.setAttribute('aria-label', label); els.friendBtn.title = label;
+  }
+  function showStep(n) {
+    currentStep = n; syncFriend();
+    els.step1.classList.toggle('hidden', n !== 1); els.step2.classList.toggle('hidden', n !== 2); els.step3.classList.toggle('hidden', n !== 3);
+    if (n === 1) {
+      els.mainBtn.href = 'https://x.com/intent/follow?screen_name=' + encodeURIComponent(cfg.u);
+      els.mainBtn.target = '_blank';
+      if (followDone) setMain('\u2713', 'continue', 'ready');
+      else if (followClickedAt) updateFollowTimer();
+      else setMain('+', 'Follow');
+      els.ghostBtn.classList.add('hidden');
+    }
+    if (n === 2) {
+      els.mainBtn.href = '#'; els.mainBtn.removeAttribute('target'); setMain('', 'check link');
+      els.ghostBtn.textContent = '\u2190 back'; els.ghostBtn.classList.remove('hidden');
+    }
+    if (n === 3) {
+      els.mainBtn.href = cfg.d; els.mainBtn.target = '_blank'; setMain('', cfg.b, 'unlocked');
+      els.ghostBtn.textContent = 'run it back'; els.ghostBtn.classList.remove('hidden');
+    }
+  }
+  function resetFlow() {
+    followClickedAt = null; followDone = false; if (followTick) { clearInterval(followTick); followTick = null; }
+    els.followText.textContent = 'follow to unlock the direct link';
+    els.postLink.value = ''; els.postMsg.textContent = '';
+    showStep(1);
+  }
+  function render() {
+    els.likeText.textContent = 'like a post. like any @' + cfg.u + ' post, paste its link here.';
+    els.profileBtn.href = 'https://x.com/' + cfg.u;
+    els.postLink.placeholder = 'https://x.com/' + cfg.u + '/status/\u2026';
+    els.unlockText.textContent = 'boom. ure in. ur access is on gemini.google.com.';
+    els.noDestMsg.classList.remove('show');
+    resetFlow();
+  }
+  function updateFollowTimer() {
+    if (!followClickedAt || followDone || currentStep !== 1) return;
+    var elapsed = (Date.now() - followClickedAt) / 1000;
+    if (elapsed >= cfg.w) {
+      followDone = true; if (followTick) { clearInterval(followTick); followTick = null; }
+      els.followText.textContent = 'ure good. hit continue.';
+      setMain('\u2713', 'continue', 'ready'); els.mainBtn.href = '#'; els.mainBtn.removeAttribute('target'); syncFriend();
+    } else {
+      els.followText.textContent = 'follow to unlock the direct link';
+      setMain('', 'waiting'); syncFriend();
+    }
+  }
+  function startFollowTimer() { if (followClickedAt) return; followClickedAt = Date.now(); updateFollowTimer(); followTick = setInterval(updateFollowTimer, 50); }
+
+  els.mainBtn.addEventListener('click', function (e) {
+    if (currentStep === 1) {
+      if (followDone) { e.preventDefault(); showStep(2); els.postLink.focus({ preventScroll: true }); return; }
+      startFollowTimer(); return;
+    }
+    if (currentStep === 2) { e.preventDefault(); checkAndAdvance(); return; }
+  });
+  document.addEventListener('visibilitychange', updateFollowTimer);
+  window.addEventListener('focus', updateFollowTimer);
+  window.addEventListener('pageshow', updateFollowTimer);
+  document.addEventListener('pointerdown', updateFollowTimer);
+
+  function checkPostLink(value) {
+    var v = value.trim();
+    if (!v) return { ok: false, msg: 'paste a post link first.' };
+    var m = v.match(/^(?:https?:\/\/)?(?:www\.|mobile\.)?(?:x\.com|twitter\.com)\/([A-Za-z0-9_]{1,20})\/status\/(\d{5,})(?:[/?#].*)?$/i);
+    if (!m) return { ok: false, msg: 'that doesnt look like an x post link. it should look like https://x.com/' + cfg.u + '/status/123456789' };
+    if (m[1].toLowerCase() !== cfg.u.toLowerCase()) return { ok: false, msg: 'thats a @' + m[1] + ' post, not mine. like any @' + cfg.u + ' post instead.' };
+    return { ok: true, msg: 'locked in.' };
+  }
+  function showCheck(res) {
+    els.postMsg.textContent = res.msg; els.postMsg.className = 'msg show ' + (res.ok ? 'ok' : 'err');
+  }
+  function checkAndAdvance() {
+    var res = checkPostLink(els.postLink.value); showCheck(res);
+    if (res.ok) { els.postMsg.textContent = res.msg + ' opening\u2026'; setTimeout(function () { showStep(3); }, 650); }
+  }
+  els.postLink.addEventListener('input', function () {
+    var v = els.postLink.value.trim();
+    if (!v) { els.postMsg.textContent = ''; return; }
+    if (v.length >= 12) showCheck(checkPostLink(v));
+  });
+  els.postLink.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); checkAndAdvance(); } });
+  $('pasteBtn').addEventListener('click', function () {
+    els.postLink.focus();
+    els.postMsg.textContent = 'clipboard is locked here, long-press the box and paste it urself.';
+    els.postMsg.className = 'msg show err';
+  });
+  els.ghostBtn.addEventListener('click', function () { if (currentStep === 2) showStep(1); else if (currentStep === 3) resetFlow(); });
+  els.friendBtn.addEventListener('click', function () {
+    if (currentStep === 1) {
+      if (followDone) { showStep(2); els.postLink.focus({ preventScroll: true }); return; }
+      window.open('https://x.com/intent/follow?screen_name=' + encodeURIComponent(cfg.u), '_blank', 'noopener');
+      startFollowTimer(); return;
+    }
+    window.open('https://x.com/' + cfg.u, '_blank', 'noopener');
+  });
+  render();
+})();
+</script>
+</body>
+</html>
