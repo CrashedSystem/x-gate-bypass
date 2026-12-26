@@ -185,6 +185,7 @@ const base = `http://127.0.0.1:${port}`;
   const gmShim = `
 (function () {
   var BASE = 'https://gm.xgate.test';
+  window.unsafeWindow = window;
   window.__xgbMenus = [];
   window.GM_getValue = function (key, def) {
     try {

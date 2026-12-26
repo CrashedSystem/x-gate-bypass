@@ -155,6 +155,28 @@ try {
     await page.close();
   });
 
+  await step('window.open-only follow button: popup is faked (no X tab) and gate still unlocks', async () => {
+    await sw.evaluate(() => chrome.storage.session.clear());
+    const popups = [];
+    const onPage = (p) => popups.push(p);
+    context.on('page', onPage);
+    const page = await context.newPage();
+    const baseline = context.pages().length;
+    try {
+      await page.goto(base + '/gate-follow-windowopen.html');
+      await page.waitForSelector('#s3:not(.hidden)', { timeout: 12000 });
+      assert.equal(await page.inputValue('#link'), 'https://x.com/tifeoxweb/status/1000000000000000000');
+      assert.match(await page.textContent('#note'), /follow page opened in a new tab|now paste a post link/);
+      const popupUrls = popups.map((p) => p.url());
+      assert.ok(!popupUrls.some((u) => /x\.com|intent\/follow/i.test(u)), 'follow tab opened: ' + popupUrls.join(', '));
+      assert.equal(context.pages().length, baseline, 'a real popup tab was created');
+    } finally {
+      context.off('page', onPage);
+      for (const p of popups) await p.close().catch(() => {});
+      await page.close();
+    }
+  });
+
   await step('omimi-style fixture: follow timer -> continue -> Enter-submitted post link', async () => {
     await sw.evaluate(() => chrome.storage.session.clear());
     const page = await context.newPage();

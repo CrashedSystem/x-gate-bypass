@@ -35,6 +35,11 @@
       },
       saveSource: async (url) => {
         await sendMessage({ type: 'set-source', postUrl: url });
+      },
+      pretendOpen: (ms) => {
+        // MAIN-world page-shim.js stubs window.open() for a moment so follow/signup "opens" stay local.
+        // A CustomEvent is dispatched synchronously (before the synthetic click) and crosses into the MAIN world.
+        try { document.dispatchEvent(new CustomEvent('xgb-pretend-open', { detail: String(ms || 900) })); } catch (e) { /* ignore */ }
       }
     });
 

@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Window.open follow gate (fixture) &middot; @tifeoxweb</title>
+<style>
+  body { margin: 0; background: #0f172a; color: #e2e8f0; font-family: system-ui, sans-serif; }
+  main { max-width: 520px; margin: 0 auto; padding: 32px 16px; }
+  section { background: #fff; color: #111827; border-radius: 16px; padding: 20px; display: grid; gap: 10px; }
+  input { padding: 12px; border: 1.5px solid #cbd5e1; border-radius: 10px; font: 16px system-ui, sans-serif; }
+  button, a.btn { display: block; width: 100%; text-align: center; box-sizing: border-box; padding: 13px; border: 0; border-radius: 10px; font: 700 16px system-ui, sans-serif; text-decoration: none; cursor: pointer; }
+  button { background: #2563eb; color: #fff; }
+  a.btn { background: #111827; color: #fff; }
+  button:disabled { opacity: .4; cursor: not-allowed; }
+  .err { color: #b91c1c; min-height: 18px; font-weight: 600; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <p>shared by @tifeoxweb</p>
+  <section id="s1">
+    <h2>follow @tifeoxweb on X</h2>
+    <p>tap the button, follow Tife, then come back to this tab. the unlock button turns on once you've opened the follow page.</p>
+    <!-- JS button (no anchor href): the only popup path is window.open() inside the click handler. -->
+    <button type="button" id="follow">follow @tifeoxweb on X</button>
+    <button type="button" id="next1" disabled>next: paste a post link</button>
+    <p id="note">the next button turns on after you open the follow page.</p>
+  </section>
+  <section id="s2" class="hidden">
+    <h2>paste a @tifeoxweb post link</h2>
+    <p>copy the link of any post from @tifeoxweb and paste it here.</p>
+    <label for="link">post link</label>
+    <input id="link" type="url" inputmode="url" autocomplete="off" placeholder="https://x.com/tifeoxweb/status/...">
+    <p class="err" id="e2" role="alert"></p>
+    <button type="button" id="unlock">unlock the link</button>
+  </section>
+  <section id="s3" class="hidden">
+    <h2>unlocked: Venice AI</h2>
+    <a class="btn" id="go" href="https://venice.ai" target="_blank" rel="noopener">open venice.ai</a>
+  </section>
+</main>
+<script>
+(function () {
+  var opened = false;
+  var HANDLE = 'tifeoxweb';
+  function show(n) {
+    [1, 2, 3].forEach(function (i) { document.getElementById('s' + i).classList.toggle('hidden', i !== n); });
+  }
+  document.getElementById('follow').addEventListener('click', function () {
+    var w = window.open('https://x.com/intent/follow?screen_name=' + HANDLE, '_blank');
+    opened = true;
+    document.getElementById('note').textContent = w ? 'follow page opened in a new tab.' : 'popup blocked.';
+    setTimeout(function () {
+      if (opened) {
+        document.getElementById('next1').disabled = false;
+        document.getElementById('note').textContent = 'now paste a post link from @' + HANDLE + '.';
+      }
+    }, 700);
+  });
+  document.getElementById('next1').addEventListener('click', function () { if (opened) show(2); });
+  function check(raw) {
+    var v = (raw || '').trim();
+    if (!/^https?:\/\/(www\.|mobile\.|m\.)?(x|twitter)\.com\//i.test(v)) return false;
+    var parts = v.replace(/^https?:\/\/[^/]+/i, '').split('/').filter(Boolean);
+    return parts.length >= 3 && parts[0].toLowerCase() === HANDLE && parts[1].toLowerCase() === 'status' && /^\d+$/.test(parts[2]);
+  }
+  document.getElementById('unlock').addEventListener('click', function () {
+    var e = document.getElementById('e2');
+    var v = document.getElementById('link').value;
+    if (!check(v)) { e.textContent = 'paste a post link from @' + HANDLE + '.'; return; }
+    e.textContent = '';
+    show(3);
+  });
+})();
+</script>
+</body>
+</html>

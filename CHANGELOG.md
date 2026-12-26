@@ -4,6 +4,21 @@
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-26
+
+### Added
+- **팔로우/가입 "여는 척" 강화**: 합성 클릭 순간에만 `window.open()`을 가짜 창 객체로 바꿔 실제 새 탭/팝업이 열리지 않게 함.
+  - 확장: MAIN-world `src/content/page-shim.js`(document_start) + 동기 `CustomEvent('xgb-pretend-open')` 브리지, manifest `world: "MAIN"` / `minimum_chrome_version: "111"`.
+  - 유저스크립트: `@grant unsafeWindow`로 페이지의 `window.open`을 같은 방식으로 감쌈(가짜 창은 `closed`, `focus()`, `close()`, `location`, `document.write()` 등 최소 인터페이스 제공). 핸들러가 `window.open()`을 직접 호출하는 팔로우 버튼도 탭 없이 페이지 로컬 플래그만 세워 통과.
+  - 엔진 `platform.pretendOpen(ms)` 훅을 `clickWithoutNavigation`(팔로우 클릭·위저드 활성화 클릭·마지막 Next)에서 호출. 위저드 마지막 Next의 `window.open(목적지)`도 실제 탭을 만들지 않음.
+- 오프라인 픽스처 `tests/fixtures/gate-follow-windowopen.html`(버튼 핸들러가 `window.open`만 호출) + 확장/유저스크립트 로컬 E2E 단계: 새 탭 0개, `w`가 truthy로 반환되어 페이지가 "열림"으로 인식, 최종 잠금 해제 확인.
+
+### Changed
+- `tools/audit.mjs`: 런타임 파일 목록에 `page-shim.js` 추가, 유저스크립트 메타데이터 검사에 `@grant unsafeWindow` 포함.
+
+### Tests
+- 단위 28개, 확장 E2E 로컬 13단계 / LIVE=1 시 26단계, 유저스크립트 E2E 로컬 12단계 / LIVE=1 시 20단계, QA 자동화 6단계.
+
 ## [1.2.1] - 2026-12-26
 
 ### Added

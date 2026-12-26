@@ -14,6 +14,7 @@ const runtimeFiles = [
   'src/core/detector.js',
   'src/core/engine.js',
   'src/content/x-capture.js',
+  'src/content/page-shim.js',
   'src/content/gate-bypass.js',
   'src/userscript/main.js',
   'src/background.js',
@@ -50,13 +51,12 @@ for (const rel of runtimeFiles) {
 
 const distPath = path.join(ROOT, 'dist/x-gate-bypass.user.js');
 const dist = fs.existsSync(distPath) ? fs.readFileSync(distPath, 'utf8') : '';
-for (const need of ['@name', '@version', '@match', '@run-at       document-start', '@noframes', '@grant        GM_getValue', '@grant        GM_setValue', '@grant        GM_registerMenuCommand', '@updateURL', '@downloadURL']) {
+for (const need of ['@name', '@version', '@match', '@run-at       document-start', '@noframes', '@grant        GM_getValue', '@grant        GM_setValue', '@grant        GM_registerMenuCommand', '@grant        unsafeWindow', '@updateURL', '@downloadURL']) {
   if (!dist.includes(need)) problems.push(`dist/x-gate-bypass.user.js: missing metadata ${need}`);
 }
 for (const banned of ['@require', '@resource']) {
   if (dist.includes(banned)) problems.push(`dist/x-gate-bypass.user.js: must not use ${banned}`);
 }
-if (/@grant\s+unsafeWindow/.test(dist)) problems.push('dist/x-gate-bypass.user.js: must not request unsafeWindow');
 
 let manifest = null;
 let pkg = null;

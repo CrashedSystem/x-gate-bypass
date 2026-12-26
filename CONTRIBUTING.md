@@ -9,8 +9,8 @@
    node tools/audit.mjs          # 정적 품질 게이트(네트워크/동적코드/innerHTML 금지, 메타데이터·버전 검사)
    node --test tests/core.test.js
    node tools/build-userscript.mjs
-   node tests/e2e.mjs            # 확장 로컬 12단계
-   node tests/e2e-userscript.mjs # 유저스크립트 로컬 11단계 (모바일 뷰포트)
+   node tests/e2e.mjs            # 확장 로컬 13단계
+   node tests/e2e-userscript.mjs # 유저스크립트 로컬 12단계 (모바일 뷰포트)
    node tests/qa-playwright.mjs  # QA 체크리스트 자동화 6단계 (팝업/옵션/모바일 설정 패널)
    # 네트워크 가능하면 실제 사이트 포함
    $env:LIVE='1'; node tests/e2e.mjs

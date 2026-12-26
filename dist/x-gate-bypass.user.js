@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         X Gate Bypass
 // @namespace    x-gate-bypass
-// @version      1.2.1
+// @version      1.3.0
 // @description  X 게시물 링크를 복사해 붙여넣어야 열리는 copy-link 게이트에 링크를 자동으로 채우고, 가짜 팔로우 단계를 무력화합니다.
 // @author       local
 // @match        http://*/*
@@ -13,6 +13,7 @@
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_registerMenuCommand
+// @grant        unsafeWindow
 // @license      MIT
 // ==/UserScript==
 
@@ -822,6 +823,10 @@
         blocker = (ev) => { ev.preventDefault(); };
         window.addEventListener('click', blocker, true);
       }
+      // Also pretend that any window.open()/popup a handler triggers actually opened (no real tab).
+      if (typeof platform.pretendOpen === 'function') {
+        try { platform.pretendOpen(900); } catch (e) { /* ignore */ }
+      }
       try {
         try { el.scrollIntoView({ block: 'center' }); } catch (e) { /* ignore */ }
         el.click();
@@ -1519,6 +1524,39 @@
   const uiState = { enabled: loadEnabled(), rules: loadRules() };
   let settings = null;
 
+  // Page-world window.open stub: during a synthetic follow/signup click the page's own handler may call
+  // window.open('https://x.com/...') directly. We make it return a harmless fake window instead of a real tab.
+  function createPretendOpen() {
+    try {
+      const target = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
+      const origOpen = target.open;
+      let stubUntil = 0;
+      target.open = function () {
+        if (Date.now() < stubUntil) {
+          const fake = {
+            closed: false,
+            close() { fake.closed = true; },
+            focus() {},
+            blur() {},
+            postMessage() {},
+            document: { write() {}, writeln() {}, close() {}, open() {}, title: '', body: null, documentElement: null },
+            location: { href: 'about:blank', assign() {}, replace() {}, reload() {}, toString() { return 'about:blank'; } }
+          };
+          fake.self = fake;
+          fake.window = fake;
+          fake.top = fake;
+          fake.parent = fake;
+          fake.opener = null;
+          return fake;
+        }
+        return origOpen.apply(target, arguments);
+      };
+      return function pretendOpen(ms) {
+        stubUntil = Math.max(stubUntil, Date.now() + Math.max(0, Math.min(3000, Number(ms) || 900)));
+      };
+    } catch (e) { return null; }
+  }
+
   // --- settings panel (menu command) ---------------------------------------
 
   function ensureSettings() {
@@ -1728,7 +1766,8 @@
       enabled: uiState.enabled,
       rules: uiState.rules,
       refreshSource: () => loadRememberedSource(),
-      saveSource: (url) => rememberClick(url, location.href)
+      saveSource: (url) => rememberClick(url, location.href),
+      pretendOpen: createPretendOpen() || undefined
     });
 
     try {

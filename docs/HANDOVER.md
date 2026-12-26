@@ -44,7 +44,8 @@ src/
   core/engine.js             공용 게이트 엔진(DOM): 스캔 루프, link/follow/wizard 처리, 수동 패널, 토스트
   background.js              서비스 워커: 탭별 원본 X 게시물 상태(webNavigation 추적)
   content/x-capture.js       X 페이지에서 외부 링크 클릭 시 게시물 URL 캡처
-  content/gate-bypass.js     확장 어댑터: 설정 로드 + engine 생성(확장 저장소/메시지 연결)
+  content/page-shim.js       MAIN-world(document_start): 'xgb-pretend-open' CustomEvent 동안 window.open()을 가짜 창으로 대체
+  content/gate-bypass.js     확장 어댑터: 설정 로드 + engine 생성(확장 저장소/메시지/pretendOpen 브리지 연결)
   popup/                     툴바 팝업 (상태, On/Off, 원본 링크 직접 지정, 다시 실행)
   options/                   사이트별 직행 규칙 관리 + 동작 원리/한계 안내
   userscript/main.js         유저스크립트 어댑터 (GM 저장소, X 캡처, 설정 패널, 메뉴 명령)
@@ -54,8 +55,8 @@ dist/x-gate-bypass.user.js   유저스크립트 빌드 산출물 (커밋 대상,
 tests/
   lib.mjs                    E2E 공통 헬퍼(playwright-core/Chromium 탐색, Win/Linux/macOS)
   core.test.js               node:test 단위 테스트 (현재 28개, 음성 코퍼스 10종 포함)
-  e2e.mjs                    확장 로드 E2E (로컬 12단계, LIVE=1 시 25단계)
-  e2e-userscript.mjs         유저스크립트 E2E, 모바일 뷰포트 390×844 (로컬 11단계, LIVE=1 시 19단계)
+  e2e.mjs                    확장 로드 E2E (로컬 13단계, LIVE=1 시 26단계)
+  e2e-userscript.mjs         유저스크립트 E2E, 모바일 뷰포트 390×844 (로컬 12단계, LIVE=1 시 20단계)
   qa-playwright.mjs          QA 체크리스트 자동화 6단계(팝업 수동 저장/다시 실행/On-Off, 옵션 규칙 UI, 모바일 메뉴·설정 패널)
   fixtures/                  게이트/비게이트/모의 X 게시물 HTML 픽스처 (omimi·freedom 재현 포함)
 docs/HANDOVER.md             이 문서
@@ -67,8 +68,9 @@ CONTRIBUTING.md              기여/수정 절차 요약
 
 레이어는 세 가지입니다.
 - `rules.js`, `detector.js`: DOM·`chrome.*`·`GM_*`에 의존하지 않는 순수 함수. Node 테스트가 `require()`로 직접 불러오고, 브라우저에서는 UMD 래퍼가 `globalThis.XGate`에 붙입니다.
-- `engine.js`: DOM만 쓰는 공용 게이트 엔진. `createEngine(platform)`으로 생성하며 `platform = { enabled, rules, refreshSource, saveSource }`만 주입받습니다. `chrome.*`/`GM_*`/네트워크 호출은 넣지 않습니다(audit가 검사).
+- `engine.js`: DOM만 쓰는 공용 게이트 엔진. `createEngine(platform)`으로 생성하며 `platform = { enabled, rules, refreshSource, saveSource, pretendOpen }`만 주입받습니다. `chrome.*`/`GM_*`/네트워크 호출은 넣지 않습니다(audit가 검사).
 - 어댑터 2개(`content/gate-bypass.js`, `userscript/main.js`): 설정 로드·저장, X 클릭 캡처, 엔진 생성과 API 호출만 담당하는 얇은 코드입니다. **게이트 로직 수정은 `engine.js`/`detector.js` 한 곳에서** 하면 됩니다.
+- `pretendOpen(ms)`: `clickWithoutNavigation()`이 합성 클릭 직전에 호출합니다. 확장은 동기 `CustomEvent('xgb-pretend-open')`로 MAIN-world `page-shim.js`에 전달하고, 유저스크립트는 `unsafeWindow.open`을 직접 감쌉니다. 그 사이 페이지 핸들러가 `window.open()`을 호출하면 실제 탭 대신 가짜 창(`closed`, `focus()`, `close()`, `location`, `document.write()` 등)을 반환해 페이지가 "열림"으로 인식하게 합니다.
 
 ---
 
@@ -188,15 +190,15 @@ node tools/audit.mjs
 node --test tests/core.test.js
 
 # 확장 E2E (Playwright 번들 Chromium에 압축해제 확장 로드)
-node tests/e2e.mjs                 # 로컬 픽스처/모의 X 12단계
+node tests/e2e.mjs                 # 로컬 픽스처/모의 X 13단계
 
 # 유저스크립트 E2E (확장 없이 GM shim + 모바일 뷰포트 390x844)
 node tools/build-userscript.mjs
-node tests/e2e-userscript.mjs      # 로컬 11단계
+node tests/e2e-userscript.mjs      # 로컬 12단계
 
 # 실제 사이트 포함 (네트워크 필요)
-$env:LIVE='1'; node tests/e2e.mjs            # 25단계 (로컬 12 + LIVE 13)
-$env:LIVE='1'; node tests/e2e-userscript.mjs # 19단계 (로컬 11 + LIVE 8)
+$env:LIVE='1'; node tests/e2e.mjs            # 26단계 (로컬 13 + LIVE 13)
+$env:LIVE='1'; node tests/e2e-userscript.mjs # 20단계 (로컬 12 + LIVE 8)
 
 # QA 체크리스트 자동화 (팝업을 탭으로 열어 ?tabId=<id>로 대상 탭 지정, 옵션 UI, 모바일 메뉴/설정 패널)
 node tests/qa-playwright.mjs                 # 6단계
@@ -229,7 +231,7 @@ node tests/qa-playwright.mjs                 # 6단계
 ## 8. 알려진 한계와 함정
 
 - **서버 측 검증**: 실제 팔로우/게시물 실존/가입/토큰을 서버에서 확인하는 게이트는 우회 불가(의도된 범위 밖). 수동 패널로 전환됩니다.
-- **`window.open` 직접 호출**: 페이지 핸들러가 `window.open()`을 직접 부르면 격리 월드 캡처 `preventDefault()`로 막을 수 없습니다. 현재 freedom 페이지 마지막 단계에서 목적지(`rebootnation.org`) 탭이 열릴 수 있으며(헤드리스 테스트에서는 팝업이 안 잡히기도 함), 이는 결과적으로 열려야 할 목적지 링크입니다. 가입/팔로우 앵커는 기본 이동만 쓰므로 막힙니다.
+- **`window.open` 직접 호출**: 합성 클릭 순간(`pretendOpen`, 기본 900ms)에는 `window.open()`이 가짜 창을 반환해 새 탭이 열리지 않습니다(확장 `page-shim.js` MAIN-world, 유저스크립트 `unsafeWindow.open` 스텁). 픽스처 `gate-follow-windowopen.html`로 두 엔진 모두 검증합니다. 다만 ① 핸들러가 `location.href = 'https://x.com/...'`처럼 직접 최상위 이동을 하거나 `<form target="_blank">`·`<a>` 기본 이동이 아닌 우회(meta refresh 등)를 쓰면 막지 못하고, ② 실제 Tampermonkey/Violentmonkey 샌드박스에서 `unsafeWindow.open` 덮어쓰기가 페이지에 반영되는지는 실기기 확인이 필요합니다(QA 체크리스트 B8). 위저드 마지막 Next가 `window.open(목적지)`를 호출하는 경우도 스텁이 막으므로 목적지 탭은 자동으로 열리지 않습니다(사용자가 `Open` 링크 클릭).
 - **iframe / 닫힌 shadow DOM**: 게이트 스크립트는 최상위 문서에서만 실행되며 닫힌 shadow DOM 내부 입력창은 감지하지 못합니다.
 - **X DOM 변경**: `x-capture.js`의 `article[data-testid="tweet"]`/`time` 링크 선택자가 바뀌면 기억 경로가 약해집니다. 이때도 페이지 유도 후보·수동 패널·직행 규칙은 동작합니다.
 - **휴대폰 X 앱 인앱 브라우저**: 확장/유저스크립트가 실행되지 않습니다. X 설정에서 외부 브라우저로 열거나 인앱 브라우저 메뉴의 "브라우저에서 열기" 필요. X 앱에서 바로 넘어오면 기억 경로는 비어 있고 페이지 유도 경로만 사용.
@@ -258,4 +260,4 @@ node tests/qa-playwright.mjs                 # 6단계
 - 저장 데이터: 원본 X 게시물 URL(마지막 클릭/탭별), On/Off, 사이트 규칙. 모두 로컬.
 - 비밀번호/토큰/쿠키를 읽거나 전송하지 않음. 페이지 내용을 외부로 보내지 않음.
 - 의존성 없음(`package.json` dependencies 없음). 공급망 위험 최소화를 위해 외부 라이브러리 추가 지양.
-- 정적 검증: `node tools/audit.mjs`가 런타임 소스와 `dist`에서 `fetch`/`XMLHttpRequest`/`sendBeacon`/`WebSocket`/`eval`/`new Function`/`document.write`/`innerHTML =`/원격 스크립트를 금지하고, 유저스크립트 메타데이터(`@grant` 3종, `@noframes`, `@updateURL`/`@downloadURL`, `@require`/`@resource` 없음), manifest 권한(`storage`, `webNavigation`만), manifest·package 버전 일치, `dist` 빌드 최신성을 확인합니다. CI의 `unit-static-build` job이 실행합니다.
+- 정적 검증: `node tools/audit.mjs`가 런타임 소스와 `dist`에서 `fetch`/`XMLHttpRequest`/`sendBeacon`/`WebSocket`/`eval`/`new Function`/`document.write`/`innerHTML =`/원격 스크립트를 금지하고, 유저스크립트 메타데이터(`@grant` 4종: `GM_getValue`, `GM_setValue`, `GM_registerMenuCommand`, `unsafeWindow`, `@noframes`, `@updateURL`/`@downloadURL`, `@require`/`@resource` 없음), manifest 권한(`storage`, `webNavigation`만), manifest·package 버전 일치, `dist` 빌드 최신성을 확인합니다. CI의 `unit-static-build` job이 실행합니다. `unsafeWindow`는 `createPretendOpen()`의 `window.open` 스텁 용도로만 씁니다.

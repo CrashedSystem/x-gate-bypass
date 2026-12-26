@@ -305,6 +305,10 @@
         blocker = (ev) => { ev.preventDefault(); };
         window.addEventListener('click', blocker, true);
       }
+      // Also pretend that any window.open()/popup a handler triggers actually opened (no real tab).
+      if (typeof platform.pretendOpen === 'function') {
+        try { platform.pretendOpen(900); } catch (e) { /* ignore */ }
+      }
       try {
         try { el.scrollIntoView({ block: 'center' }); } catch (e) { /* ignore */ }
         el.click();

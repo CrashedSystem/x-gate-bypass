@@ -88,6 +88,7 @@ src/core/detector.js       게이트 판별 + 페이지에서 링크 후보 유�
 src/core/engine.js         공용 게이트 엔진(스캔 루프, link/follow/wizard, 수동 패널, 토스트)
 src/background.js          탭별 원본 X 게시물 상태(chrome.storage.session), webNavigation 추적
 src/content/x-capture.js   X 게시물 안 외부 링크 클릭 캡처
+src/content/page-shim.js   MAIN-world: 합성 클릭 순간 window.open()을 가짜 창으로 바꿔 새 탭/팝업 차단
 src/content/gate-bypass.js 확장 어댑터 (설정 로드 + 엔진 생성, 팝업 메시지/저장소 변경 연결)
 src/popup/*                팝업 UI
 src/options/*              옵션(사이트별 직행 규칙, 동작 원리·한계 안내)
@@ -113,11 +114,11 @@ node tools/audit.mjs
 # 1) 단위 테스트 (28개, 음성 코퍼스 10종 포함)
 node --test tests/core.test.js
 
-# 2) 확장 E2E: 로컬 12단계 / 실제 사이트 포함 25단계
+# 2) 확장 E2E: 로컬 13단계 / 실제 사이트 포함 26단계
 node tests/e2e.mjs
 $env:LIVE='1'; node tests/e2e.mjs
 
-# 3) 유저스크립트 빌드 + E2E: 로컬 11단계 / 실제 사이트 포함 19단계 (확장 없이 GM shim, 모바일 뷰포트)
+# 3) 유저스크립트 빌드 + E2E: 로컬 12단계 / 실제 사이트 포함 20단계 (확장 없이 GM shim, 모바일 뷰포트)
 node tools/build-userscript.mjs
 node tests/e2e-userscript.mjs
 $env:LIVE='1'; node tests/e2e-userscript.mjs
@@ -140,6 +141,7 @@ E2E 의존성은 `npm install --no-save playwright-core` 후 `npx -y playwright@
 - 팝업·옵션 페이지 렌더링 및 규칙 추가/삭제
 - 팔로우 단계가 있는 다단계 게이트: 새 탭을 열지 않고 팔로우 단계를 무력화해 최종 잠금 해제
 - omimi형(팔로우 타이머→continue→Enter 제출) 픽스처와 5단계 위저드(가입 링크 로컬 처리→UID 더미→팔로우→메인 링크) 픽스처를 오프라인 E2E로 고정
+- `window.open()`만 호출하는 팔로우 버튼: 가짜 창 반환(새 탭 0개)으로 "여는 척" 후 통과하는지 확장·유저스크립트 E2E로 고정
 - 오탐 방지 음성 코퍼스 10종(블로그 댓글, 단축 URL, 페이지네이션, 가입+팔로우 푸터, 아티클 continue, 문의 폼 등)
 - (LIVE=1) `whatshouldipost.net` → `https://endless.app/radar` 자동 이동
 - (LIVE=1) `willow-ember-vk7ub.deed.page` → 2026-12-26 개편(4단계: 팔로우 @tifeoxweb → 팔로우 @trextxxy → 게시물 링크 → unlocked `#s4`)도 팔로우 클릭 없이 해제
@@ -169,5 +171,6 @@ E2E 의존성은 `npm install --no-save playwright-core` 후 `npx -y playwright@
 
 - `storage`: 설정·사이트 규칙·탭별 임시 상태 저장
 - `webNavigation`: X → 외부 이동 및 새 탭 승계 추적
-- `<all_urls>`: 모든 외부 페이지에서 게이트 감지 스크립트 주입
+- `<all_urls>`: 모든 외부 페이지에서 게이트 감지 스크립트 + `window.open` 가짜 창 shim(MAIN world) 주입
+- 유저스크립트 `@grant`: `GM_getValue`, `GM_setValue`, `GM_registerMenuCommand`, `unsafeWindow`(합성 클릭 순간 `window.open`을 가짜 창으로 바꾸는 용도로만 사용, 페이지 데이터 열람 없음)
 - 네트워크 요청을 따로 보내지 않으며, 수집한 링크·상태는 브라우저 안(`chrome.storage.session` / `local`)에만 머뭅니다.
